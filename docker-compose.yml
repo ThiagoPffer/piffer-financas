@@ -1,0 +1,17 @@
+# Porta da API não é publicada no host: o acesso será só via nginx (FIN-0009).
+services:
+  api:
+    build:
+      context: ./api
+      args:
+        VERSION: ${VERSION:-dev}
+    restart: unless-stopped
+    environment:
+      FIN_LOG_LEVEL: info
+    volumes:
+      - fin-data:/data
+    expose:
+      - "8080"
+
+volumes:
+  fin-data:
