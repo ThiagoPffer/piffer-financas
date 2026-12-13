@@ -54,15 +54,15 @@ func TestLoginEValidacao(t *testing.T) {
 	}
 
 	// Expiração deslizante: usar a sessão estende a validade.
-	*now = now.Add(20 * 24 * time.Hour)
+	*now = now.Add(5 * 24 * time.Hour)
 	if err := s.Validate(ctx, tok); err != nil {
 		t.Fatal(err)
 	}
-	*now = now.Add(29 * 24 * time.Hour)
+	*now = now.Add(6 * 24 * time.Hour)
 	if err := s.Validate(ctx, tok); err != nil {
 		t.Fatalf("sessão deveria ter sido renovada: %v", err)
 	}
-	*now = now.Add(31 * 24 * time.Hour)
+	*now = now.Add(8 * 24 * time.Hour)
 	if err := s.Validate(ctx, tok); !errors.Is(err, ErrNoSession) {
 		t.Fatalf("sessão deveria ter expirado: %v", err)
 	}
@@ -89,14 +89,19 @@ func TestBloqueio(t *testing.T) {
 	s, now := newSvc(t)
 	_ = s.SetPassword(ctx, "thiago", "senha-forte-123")
 
+	var locked *LockedError
 	for i := 0; i < 5; i++ {
 		*now = now.Add(time.Minute)
-		if _, _, err := s.Login(ctx, "thiago", "errada", "", ""); !errors.Is(err, ErrInvalid) {
+		_, _, err := s.Login(ctx, "thiago", "errada", "", "")
+		var inv *InvalidError
+		switch {
+		case i < 4 && errors.As(err, &inv) && inv.Remaining == 4-i:
+		case i == 4 && errors.As(err, &locked):
+		default:
 			t.Fatalf("tentativa %d: %v", i, err)
 		}
 	}
 	// Mesmo com a senha certa, está bloqueado.
-	var locked *LockedError
 	if _, _, err := s.Login(ctx, "thiago", "senha-forte-123", "", ""); !errors.As(err, &locked) {
 		t.Fatalf("esperava bloqueio, veio %v", err)
 	}
@@ -110,5 +115,43 @@ func TestBloqueio(t *testing.T) {
 	}
 	if _, _, err := s.Login(ctx, "thiago", "senha-forte-123", "", ""); err != nil {
 		t.Fatalf("4 falhas não deveriam bloquear: %v", err)
+	}
+}
+
+func TestTrocaSenhaELogoutAll(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	_ = s.SetPassword(ctx, "thiago", "senha-forte-123")
+	a, _, _ := s.Login(ctx, "thiago", "senha-forte-123", "", "pc")
+	b, _, _ := s.Login(ctx, "thiago", "senha-forte-123", "", "cel")
+
+	if err := s.ChangePassword(ctx, a, "errada", "nova-senha-789", ""); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("senha atual errada: %v", err)
+	}
+	var weak *WeakPasswordError
+	if err := s.ChangePassword(ctx, a, "senha-forte-123", "curta", ""); !errors.As(err, &weak) {
+		t.Fatalf("senha fraca: %v", err)
+	}
+	if err := s.ChangePassword(ctx, a, "senha-forte-123", "nova-senha-789", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(ctx, a); err != nil {
+		t.Fatal("sessão atual deveria continuar")
+	}
+	if err := s.Validate(ctx, b); !errors.Is(err, ErrNoSession) {
+		t.Fatal("outra sessão deveria ter sido encerrada")
+	}
+	if _, _, err := s.Login(ctx, "thiago", "nova-senha-789", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	info, err := s.UserInfo(ctx)
+	if err != nil || info.Login != "thiago" || info.UltimoLogin == nil || info.SessaoDias != 7 {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	if err := s.LogoutAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(ctx, a); !errors.Is(err, ErrNoSession) {
+		t.Fatal("logout-all não encerrou")
 	}
 }

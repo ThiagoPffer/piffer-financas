@@ -83,8 +83,13 @@ func TestFluxoLogin(t *testing.T) {
 	if res := do(t, "GET", ts.URL+"/api/auth/me", "", ""); res.StatusCode != 401 {
 		t.Fatalf("me sem token: %d", res.StatusCode)
 	}
-	if res := do(t, "POST", ts.URL+"/api/auth/login", "", `{"login":"thiago","senha":"errada"}`); res.StatusCode != 401 {
-		t.Fatalf("senha errada: %d", res.StatusCode)
+	res0 := do(t, "POST", ts.URL+"/api/auth/login", "", `{"login":"thiago","senha":"errada"}`)
+	var inv struct {
+		TentativasRestantes int `json:"tentativas_restantes"`
+	}
+	_ = json.NewDecoder(res0.Body).Decode(&inv)
+	if res0.StatusCode != 401 || inv.TentativasRestantes != 4 {
+		t.Fatalf("senha errada: %d restantes=%d", res0.StatusCode, inv.TentativasRestantes)
 	}
 	if res := do(t, "POST", ts.URL+"/api/auth/login", "", `{"login":"thiago","extra":1}`); res.StatusCode != 400 {
 		t.Fatalf("campo desconhecido: %d", res.StatusCode)
@@ -96,6 +101,12 @@ func TestFluxoLogin(t *testing.T) {
 	}
 	if res := do(t, "GET", ts.URL+"/api/auth/me", lr.Token, ""); res.StatusCode != 200 {
 		t.Fatalf("me: %d", res.StatusCode)
+	}
+	if res := do(t, "POST", ts.URL+"/api/auth/senha", lr.Token, `{"senha_atual":"senha-forte-123","senha_nova":"curta"}`); res.StatusCode != 400 {
+		t.Fatalf("senha fraca: %d", res.StatusCode)
+	}
+	if res := do(t, "POST", ts.URL+"/api/auth/senha", lr.Token, `{"senha_atual":"senha-forte-123","senha_nova":"nova-senha-789"}`); res.StatusCode != 204 {
+		t.Fatalf("troca de senha: %d", res.StatusCode)
 	}
 	if res := do(t, "POST", ts.URL+"/api/auth/logout", lr.Token, ""); res.StatusCode != 204 {
 		t.Fatalf("logout: %d", res.StatusCode)

@@ -29,6 +29,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	// Rotas autenticadas.
 	mux.Handle("POST /api/auth/logout", s.requireAuth(http.HandlerFunc(s.logout)))
+	mux.Handle("POST /api/auth/logout-all", s.requireAuth(http.HandlerFunc(s.logoutAll)))
+	mux.Handle("POST /api/auth/senha", s.requireAuth(http.HandlerFunc(s.changePassword)))
 	mux.Handle("GET /api/auth/me", s.requireAuth(http.HandlerFunc(s.me)))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")

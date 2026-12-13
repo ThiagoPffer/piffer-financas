@@ -28,20 +28,73 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, exp, err := s.Auth.Login(r.Context(), req.Login, req.Senha, clientIP(r), req.Dispositivo)
-	var locked *auth.LockedError
-	switch {
-	case err == nil:
+	if err == nil {
 		WriteJSON(w, http.StatusOK, loginResp{Token: token, ExpiraEm: exp})
+		return
+	}
+	s.credentialError(w, r, err)
+}
+
+// credentialError responde aos erros de conferência de senha:
+// 401 com tentativas restantes, 429 com Retry-After e 400 para senha fraca.
+func (s *Server) credentialError(w http.ResponseWriter, r *http.Request, err error) {
+	var locked *auth.LockedError
+	var invalid *auth.InvalidError
+	var weak *auth.WeakPasswordError
+	switch {
 	case errors.As(err, &locked):
-		secs := int(math.Ceil(time.Until(locked.Until).Seconds()))
+		s.Log.Warn("login bloqueado", "origem", clientIP(r), "ate", locked.Until)
+		secs := int(math.Ceil(locked.Until.Sub(s.Auth.Now()).Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(max(secs, 1)))
-		WriteError(w, http.StatusTooManyRequests, "locked", err.Error())
-	case errors.Is(err, auth.ErrInvalid):
-		s.Log.Warn("login falhou", "origem", clientIP(r))
-		WriteError(w, http.StatusUnauthorized, "invalid_credentials", err.Error())
+		WriteJSON(w, http.StatusTooManyRequests, lockedBody{
+			ErrorBody: ErrorBody{Error: "locked", Message: err.Error()}, BloqueadoAte: locked.Until,
+		})
+	case errors.As(err, &invalid):
+		s.Log.Warn("senha incorreta", "origem", clientIP(r))
+		WriteJSON(w, http.StatusUnauthorized, invalidBody{
+			ErrorBody: ErrorBody{Error: "invalid_credentials", Message: err.Error()}, TentativasRestantes: invalid.Remaining,
+		})
+	case errors.As(err, &weak):
+		WriteError(w, http.StatusBadRequest, "weak_password", err.Error())
 	default:
 		s.internal(w, r, err)
 	}
+}
+
+type invalidBody struct {
+	ErrorBody
+	TentativasRestantes int `json:"tentativas_restantes"`
+}
+
+type lockedBody struct {
+	ErrorBody
+	BloqueadoAte time.Time `json:"bloqueado_ate"`
+}
+
+type senhaReq struct {
+	SenhaAtual string `json:"senha_atual"`
+	SenhaNova  string `json:"senha_nova"`
+}
+
+// changePassword troca a senha; as outras sessões são encerradas.
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
+	var req senhaReq
+	if !ReadJSON(w, r, &req) {
+		return
+	}
+	if err := s.Auth.ChangePassword(r.Context(), bearer(r), req.SenhaAtual, req.SenhaNova, clientIP(r)); err != nil {
+		s.credentialError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
+	if err := s.Auth.LogoutAll(r.Context()); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -53,12 +106,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	login, err := s.Auth.UserLogin(r.Context())
+	info, err := s.Auth.UserInfo(r.Context())
 	if err != nil {
 		s.internal(w, r, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]string{"login": login})
+	WriteJSON(w, http.StatusOK, info)
 }
 
 // requireAuth exige "Authorization: Bearer <token>" válido.
