@@ -41,6 +41,7 @@ func (s *Server) Handler() http.Handler {
 	s.rotasContas(mux)
 	s.rotasFluxo(mux)
 	s.rotasCartoes(mux)
+	s.rotasRecorrencias(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})

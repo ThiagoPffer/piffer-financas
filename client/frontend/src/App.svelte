@@ -13,6 +13,7 @@
   import LancamentoModal from './telas/Lancamento.svelte'
   import Cartoes from './telas/Cartoes.svelte'
   import CompraModal from './telas/Compra.svelte'
+  import Recorrencias from './telas/Recorrencias.svelte'
   import type { Lancamento } from './lib/fluxo'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
@@ -111,6 +112,8 @@
         {#key alvoFluxo}<Fluxo onlancar={lancar} oncompra={() => comprar()} onfatura={verFatura} alvo={alvoFluxo} {recarregar} />{/key}
       {:else if tela === 'cartoes'}
         {#key alvoFatura}<Cartoes alvo={alvoFatura} oncompra={comprar} onfluxo={verFluxo} {recarregar} />{/key}
+      {:else if tela === 'recorrencias'}
+        {#key recarregar}<Recorrencias onfluxo={verFluxo} />{/key}
       {:else}
         <EmBreve {tela} />
       {/if}

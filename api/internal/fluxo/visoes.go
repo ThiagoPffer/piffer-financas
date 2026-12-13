@@ -35,7 +35,9 @@ type Mes struct {
 type Linha struct {
 	Descricao string     `json:"descricao"`
 	Valores   [12]*int64 `json:"valores"`
-	Total     int64      `json:"total"`
+	// Previstos marca os meses em que todos os lançamentos da célula são previstos.
+	Previstos [12]bool `json:"previstos"`
+	Total     int64    `json:"total"`
 }
 
 // BlocoAno agrupa linhas e totais por mês.
@@ -160,6 +162,9 @@ func bloco(ls []Lancamento) BlocoAno {
 		v := l.Valor
 		if b.Linhas[i].Valores[m] != nil {
 			v += *b.Linhas[i].Valores[m]
+			b.Linhas[i].Previstos[m] = b.Linhas[i].Previstos[m] && l.Previsto
+		} else {
+			b.Linhas[i].Previstos[m] = l.Previsto
 		}
 		b.Linhas[i].Valores[m] = &v
 		b.Linhas[i].Total += l.Valor

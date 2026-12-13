@@ -11,6 +11,9 @@ export interface Lancamento {
   beneficio: boolean
   origem: Origem
   cartao_id?: number
+  recorrencia_id: number | null
+  ajustado: boolean
+  previsto: boolean
 }
 
 export interface Mes {
@@ -23,6 +26,7 @@ export interface Mes {
 export interface Linha {
   descricao: string
   valores: (number | null)[]
+  previstos: boolean[]
   total: number
 }
 

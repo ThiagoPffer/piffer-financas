@@ -39,6 +39,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 
 ### FIN-0007 — Recorrências e VA/VR
 - Lançamentos fixos mensais gerados automaticamente; VA/VR como conta de benefício (recarga, gastos, saldo).
+- implementada (FIN-0007)
 
 ### FIN-0008 — Importação da planilha
 - Importar todos os anos (desde 2023) a partir do .xlsx exportado.

@@ -37,32 +37,51 @@ type Lancamento struct {
 	// CartaoID vem preenchido nas linhas de fatura (origem "fatura"), que são
 	// calculadas a partir das parcelas e não podem ser editadas.
 	CartaoID *int64 `json:"cartao_id,omitempty"`
+	// RecorrenciaID liga o lançamento à recorrência que o gerou.
+	RecorrenciaID *int64 `json:"recorrencia_id"`
+	// Ajustado: lançamento gerado e editado à mão; a recorrência não o sobrescreve.
+	Ajustado bool `json:"ajustado"`
+	// Previsto: recorrência ainda não ajustada ou fatura com vencimento futuro.
+	Previsto bool `json:"previsto"`
 }
 
 // Store acessa o banco.
 type Store struct {
 	DB     *sql.DB
 	Cartao *cartoes.Store
+	Now    func() time.Time
 }
 
 // New cria o Store.
-func New(db *sql.DB) *Store { return &Store{DB: db, Cartao: cartoes.New(db)} }
+func New(db *sql.DB) *Store { return &Store{DB: db, Cartao: cartoes.New(db), Now: time.Now} }
+
+// hoje é a data corrente no fuso de Brasília.
+func (s *Store) hoje() time.Time {
+	h := s.Now().In(time.FixedZone("BRT", -3*3600))
+	return time.Date(h.Year(), h.Month(), h.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func (s *Store) hojeISO() string { return s.hoje().Format(time.DateOnly) }
+
+func (s *Store) mesAtual() string { return s.hoje().Format("2006-01") }
 
 const selectLanc = `SELECT l.id, l.descricao, l.valor, l.data, l.competencia, l.conta_id, c.nome,
-	COALESCE(c.tipo = 'beneficio', 0), l.origem
+	COALESCE(c.tipo = 'beneficio', 0), l.origem, l.recorrencia_id, l.ajustado
 	FROM lancamento l LEFT JOIN conta c ON c.id = l.conta_id`
 
-func scan(row interface{ Scan(...any) error }) (Lancamento, error) {
+func (s *Store) scan(row interface{ Scan(...any) error }) (Lancamento, error) {
 	var l Lancamento
-	var ben int
-	err := row.Scan(&l.ID, &l.Descricao, &l.Valor, &l.Data, &l.Competencia, &l.ContaID, &l.ContaNome, &ben, &l.Origem)
+	var ben, aj int
+	err := row.Scan(&l.ID, &l.Descricao, &l.Valor, &l.Data, &l.Competencia, &l.ContaID, &l.ContaNome, &ben, &l.Origem, &l.RecorrenciaID, &aj)
 	l.Beneficio = ben == 1
+	l.Ajustado = aj == 1
+	l.Previsto = l.RecorrenciaID != nil && !l.Ajustado && l.Data > s.hojeISO()
 	return l, err
 }
 
 // Obter devolve um lançamento.
 func (s *Store) Obter(ctx context.Context, id int64) (Lancamento, error) {
-	l, err := scan(s.DB.QueryRowContext(ctx, selectLanc+` WHERE l.id = ?`, id))
+	l, err := s.scan(s.DB.QueryRowContext(ctx, selectLanc+` WHERE l.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return l, ErrNaoEncontrado
 	}
@@ -133,13 +152,14 @@ func (s *Store) Criar(ctx context.Context, d Dados, origem string) (Lancamento, 
 	return s.Obter(ctx, id)
 }
 
-// Alterar substitui os campos editáveis.
+// Alterar substitui os campos editáveis. Num lançamento gerado por recorrência,
+// marca como ajustado para que mudanças na recorrência não o sobrescrevam.
 func (s *Store) Alterar(ctx context.Context, id int64, d Dados) (Lancamento, error) {
 	if err := s.validar(ctx, &d); err != nil {
 		return Lancamento{}, err
 	}
 	res, err := s.DB.ExecContext(ctx, `UPDATE lancamento SET descricao = ?, valor = ?, data = ?, competencia = ?, conta_id = ?,
-		alterado_em = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?`,
+		ajustado = (recorrencia_id IS NOT NULL), alterado_em = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ?`,
 		d.Descricao, d.Valor, d.Data, d.Competencia, d.ContaID, id)
 	if err != nil {
 		return Lancamento{}, err
@@ -150,21 +170,34 @@ func (s *Store) Alterar(ctx context.Context, id int64, d Dados) (Lancamento, err
 	return s.Obter(ctx, id)
 }
 
-// Excluir remove um lançamento.
+// Excluir remove um lançamento. Se veio de recorrência, o mês fica marcado
+// para não ser gerado de novo.
 func (s *Store) Excluir(ctx context.Context, id int64) error {
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM lancamento WHERE id = ?`, id)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO recorrencia_pulo(recorrencia_id, competencia)
+		SELECT recorrencia_id, recorrencia_mes FROM lancamento WHERE id = ? AND recorrencia_id IS NOT NULL`, id); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM lancamento WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNaoEncontrado
 	}
-	return nil
+	return tx.Commit()
 }
 
 // doAno lista os lançamentos com competência no ano, mais as linhas de fatura
 // calculadas, ordenados por competência e data.
 func (s *Store) doAno(ctx context.Context, ano int) ([]Lancamento, error) {
+	if err := s.Sincronizar(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.DB.QueryContext(ctx, selectLanc+` WHERE l.competencia BETWEEN ? AND ? ORDER BY l.competencia, l.data, l.id`,
 		fmt.Sprintf("%04d-01", ano), fmt.Sprintf("%04d-12", ano))
 	if err != nil {
@@ -173,7 +206,7 @@ func (s *Store) doAno(ctx context.Context, ano int) ([]Lancamento, error) {
 	defer rows.Close()
 	var out []Lancamento
 	for rows.Next() {
-		l, err := scan(rows)
+		l, err := s.scan(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -191,6 +224,7 @@ func (s *Store) doAno(ctx context.Context, ano int) ([]Lancamento, error) {
 		out = append(out, Lancamento{
 			Descricao: "Fatura " + f.Nome, Valor: f.Total, Data: f.Vencimento, Competencia: f.Competencia,
 			ContaID: f.ContaID, ContaNome: f.ContaNome, Beneficio: f.Beneficio, Origem: "fatura", CartaoID: &id,
+			Previsto: f.Vencimento > s.hojeISO(),
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {

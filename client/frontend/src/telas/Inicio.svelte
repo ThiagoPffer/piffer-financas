@@ -2,11 +2,11 @@
   import Grafico from '../componentes/Grafico.svelte'
   import { api, erroApi } from '../lib/api'
   import type { Patrimonio } from '../lib/contas'
-  import type { Mes } from '../lib/fluxo'
+  import type { Lancamento, Mes } from '../lib/fluxo'
   import { diaMesISO, dd, type ResumoFatura } from '../lib/cartoes'
   import type { Tela } from '../lib/telas'
   import { fmtMoeda, fmtPct, fmtCotacao } from '../lib/dinheiro'
-  import { diasDesde, fmtMesCurto, nomeMes } from '../lib/formato'
+  import { diasDesde, fmtDiaMes, fmtMesCurto, nomeMes } from '../lib/formato'
 
   let { login, onregistrar, onlancar, onabrir, recarregar = 0 }: {
     login: string
@@ -22,6 +22,7 @@
   let p = $state<Patrimonio | null>(null)
   let fluxo = $state<Mes | null>(null)
   let faturas = $state<ResumoFatura[]>([])
+  let proximas = $state<Lancamento[]>([])
   let erro = $state('')
   const hoje = new Date()
 
@@ -35,6 +36,9 @@
       .catch((e) => (erro = erroApi(e).message))
     api.req<{ faturas: ResumoFatura[] }>('GET', `/api/faturas/${hoje.getFullYear()}-${dd(hoje.getMonth() + 1)}`)
       .then((r) => (faturas = r.faturas))
+      .catch((e) => (erro = erroApi(e).message))
+    api.req<{ lancamentos: Lancamento[] }>('GET', '/api/recorrencias/proximas?limite=4')
+      .then((r) => (proximas = r.lancamentos))
       .catch((e) => (erro = erroApi(e).message))
   })
 
@@ -87,7 +91,8 @@
 
 {#if p}
   <div class="linha-cards">
-  <div class="card grafico">
+  <div class="col-principal">
+  <div class="card">
     <div class="topo"><div class="k">Patrimônio · 12 meses</div><span class="legenda"><i class="l1"></i> Líquido <i class="l2"></i> Não-líquido</span></div>
     <Grafico rotulo="Patrimônio líquido e não-líquido no fim de cada mês, últimos 12 meses"
       rotulos={p.serie.map((s) => fmtMesCurto(s.mes))}
@@ -95,6 +100,15 @@
         { nome: 'Líquido', cor: '#1a56b8', valores: p.serie.map((s) => s.liquido) },
         { nome: 'Não-líquido', cor: '#8fa3c4', tracejado: true, valores: p.serie.map((s) => s.nao_liquido) },
       ]} />
+  </div>
+  {#if proximas.length}
+    <div class="card">
+      <div class="topo"><div class="k">Próximas recorrências</div><button class="btn link" onclick={() => onabrir('recorrencias')}>Gerenciar</button></div>
+      {#each proximas as l (l.id)}
+        <div class="row"><span>{`${fmtDiaMes(l.data)} · ${l.descricao}`}</span><strong>{fmtMoeda(l.valor)}</strong></div>
+      {/each}
+    </div>
+  {/if}
   </div>
   {#if fluxo}
     <div class="card lateral">
@@ -142,7 +156,7 @@
   .aviso .btn.link { margin-left: auto; font-size: 14px; }
   .ponto { width: 8px; height: 8px; border-radius: 50%; background: #c98a1b; }
   .linha-cards { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
-  .grafico { flex: 2 1 420px; }
+  .col-principal { flex: 2 1 420px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .lateral { flex: 1 1 260px; }
   .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--linha); }
   .row strong { font-weight: 500; }

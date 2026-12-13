@@ -37,6 +37,12 @@
   let salvando = $state(false)
   let confirmar = $state(false)
   let campoDesc = $state<HTMLInputElement>()
+  // "Repetir todo mês": cria uma recorrência em vez de um lançamento avulso.
+  let repetir = $state(false)
+  let dia = $state(Number((l0?.data ?? dataPadrao()).slice(8, 10)))
+  let diaManual = $state(false)
+  let semFim = $state(true)
+  let ate = $state('')
 
   onMount(async () => {
     try {
@@ -51,6 +57,10 @@
     if (!compManual && /^\d{4}-\d{2}-\d{2}$/.test(data)) comp = data.slice(0, 7)
   })
 
+  $effect(() => {
+    if (!diaManual && /^\d{4}-\d{2}-\d{2}$/.test(data)) dia = Number(data.slice(8, 10))
+  })
+
   const beneficio = $derived(contas.find((c) => c.id === contaId)?.tipo === 'beneficio')
 
   async function salvar(continuar: boolean) {
@@ -61,9 +71,17 @@
       return
     }
     const corpo = { descricao, valor: (entrada ? 1 : -1) * Math.abs(v), data, competencia: comp, conta_id: contaId }
+    if (repetir && !semFim && !ate) {
+      erro = 'Escolha até quando repetir, ou marque "Sem fim".'
+      return
+    }
     salvando = true
     try {
-      if (lancamento) await api.req('PUT', `/api/lancamentos/${lancamento.id}`, corpo)
+      if (repetir && !lancamento) {
+        await api.req('POST', '/api/recorrencias', {
+          descricao, valor: corpo.valor, conta_id: contaId, dia, inicio: comp, fim: semFim ? null : ate,
+        })
+      } else if (lancamento) await api.req('PUT', `/api/lancamentos/${lancamento.id}`, corpo)
       else await api.req('POST', '/api/lancamentos', corpo)
       if (continuar) {
         descricao = valorTxt = ''
@@ -107,6 +125,24 @@
         </select>
       </div>
     </div>
+    {#if !lancamento}
+      <label class="check"><input type="checkbox" bind:checked={repetir} /> Repetir todo mês (vira recorrência)</label>
+      {#if repetir}
+        <div class="grade">
+          <div><label class="lbl" for="dia">Dia do mês</label><input class="inp" id="dia" type="number" min="1" max="31" bind:value={dia} oninput={() => (diaManual = true)} required /></div>
+          <div>
+            <label class="lbl" for="ate">Até</label>
+            <div class="ate">
+              <label class="check"><input type="checkbox" bind:checked={semFim} /> Sem fim</label>
+              {#if !semFim}<input class="inp" id="ate" type="month" min={comp} bind:value={ate} />{/if}
+            </div>
+          </div>
+        </div>
+        <div class="nota">Os meses seguintes aparecem como previstos e podem ser ajustados um a um.</div>
+      {/if}
+    {:else if lancamento.recorrencia_id}
+      <div class="nota">Gerado por recorrência{lancamento.ajustado ? ', já ajustado neste mês' : ''}. Mudar aqui altera só este mês; para os próximos, use Recorrências.</div>
+    {/if}
     <div class="nota">{beneficio ? 'Conta de benefício: o lançamento vai para o bloco VA/VR, fora do TOTAL do mês.' : 'Lançamentos em conta de benefício (VA/VR) ficam fora do TOTAL do mês.'}</div>
     {#if erro}<div class="erro" role="alert">{erro}</div>{/if}
     <button type="submit" hidden aria-hidden="true"></button>
@@ -136,4 +172,7 @@
   .tipo button { min-width: 96px; min-height: 36px; }
   .espaco { flex: 1; }
   .perigo { color: var(--erro); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .ate { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+  .ate .inp { flex: 1; min-width: 0; }
 </style>

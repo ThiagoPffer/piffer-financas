@@ -59,6 +59,13 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 - Competência da fatura = mês do vencimento. Compra até o dia do fechamento entra na fatura que fecha naquele mês; centavos do arredondamento vão para a 1ª parcela.
 - O total de cada fatura aparece no fluxo como a linha calculada "Fatura {cartão}" (origem `fatura`), na data do vencimento.
 
+### Recorrências
+
+- `GET/POST /api/recorrencias`, `GET/PUT/DELETE /api/recorrencias/{id}` — `{"descricao","valor","conta_id","dia","variavel","inicio","fim"}`; na edição, `a_partir_de` (AAAA-MM, não antes do mês atual) define desde quando a mudança vale.
+- `POST /api/recorrencias/{id}/pausar`, `/reativar`, `/encerrar` (`{"fim"}` opcional, padrão mês atual). `GET /api/recorrencias/proximas?limite=5`.
+- Os meses são gerados como lançamentos (origem `recorrencia`) até dezembro do ano seguinte. Lançamento editado à mão fica `ajustado` e não é sobrescrito; excluído à mão não volta.
+- `previsto` = lançamento de recorrência não ajustado ou fatura, com data futura (itálico cinza no cliente).
+
 ### Docker
 
 ```bash
