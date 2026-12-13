@@ -14,6 +14,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 ## Roadmap
 
 ### FIN-0001 — Estrutura base
+- implementada (FIN-0001)
 - Projeto Go (API REST JSON), SQLite, migrations, Dockerfile.
 
 ### FIN-0002 — Autenticação da API
@@ -52,8 +53,3 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 - Importação de extratos (OFX).
 - Projeção dos meses seguintes com parcelas já comprometidas.
 
-## Pontos a conferir na planilha real
-- SALDO do VA/VR ignora janeiro (`F9 = SUM(D8,F8)`).
-- TOTAL do VA de agosto a dezembro fixo em 2750 (não é fórmula).
-- TOTAL da fatura Itaú soma só uma linha (`SUM(B53)`).
-- Sinal de "Capital Social Cresol" (+400): aporte ou rendimento?
