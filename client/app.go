@@ -423,3 +423,25 @@ func filepathBase(p string) string {
 	}
 	return p
 }
+
+// BaixarBackup baixa a cópia mais recente do banco e pede onde salvar no PC.
+// Devolve o caminho salvo, ou vazio se o usuário cancelar.
+func (a *App) BaixarBackup() (string, error) {
+	var data []byte
+	err := a.authed(func(c *apiclient.Client) (err error) {
+		data, err = c.Download(context.Background(), "/api/backup/arquivo")
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Salvar cópia do banco",
+		DefaultFilename: "financas-" + time.Now().Format("2006-01-02") + ".db",
+		Filters:         []runtime.FileFilter{{DisplayName: "Banco SQLite (*.db)", Pattern: "*.db"}},
+	})
+	if err != nil || path == "" {
+		return "", toFront(err)
+	}
+	return path, toFront(os.WriteFile(path, data, 0o600))
+}

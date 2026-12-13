@@ -47,6 +47,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 
 ### FIN-0009 — Deploy e restrição de acesso
 - Container na VPS atrás do nginx; mTLS (emissão/revogação de certificados por dispositivo); backup diário do SQLite.
+- implementada (FIN-0009)
 
 ## Melhorias futuras
 

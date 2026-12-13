@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/backup"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/config"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
@@ -22,13 +23,21 @@ import (
 	"github.com/ThiagoPffer/piffer-financas/api/internal/httpapi"
 )
 
+// subcomandos rodam e saem, sem subir o servidor.
+var subcomandos = map[string]func([]string) error{
+	"set-password": setPassword,
+	"pki":          func(args []string) error { return cmdPKI(args, os.Stdout) },
+}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "set-password" {
-		if err := setPassword(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "erro:", err)
-			os.Exit(1)
+	if len(os.Args) > 1 {
+		if fn, ok := subcomandos[os.Args[1]]; ok {
+			if err := fn(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "erro:", err)
+				os.Exit(1)
+			}
+			return
 		}
-		return
 	}
 	healthcheck := flag.Bool("healthcheck", false, "consulta /api/health local e sai com 0 se ok (usado pelo HEALTHCHECK do Docker)")
 	flag.Parse()
@@ -65,11 +74,18 @@ func run() error {
 	}
 	log.Info("migrations", "aplicadas", applied)
 
+	bk := backup.New(conn, cfg.BackupDir, cfg.BackupManter)
+	go bk.Agendar(ctx, cfg.BackupHora, cfg.BackupMinuto, log)
+	if !cfg.ExigirMTLS {
+		log.Warn("FIN_EXIGIR_MTLS desligado: a API aceita requisições sem certificado de dispositivo")
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: (&httpapi.Server{
 			DB: conn, Log: log, Auth: auth.New(conn),
 			Contas: contas.New(conn), Cotacao: cotacao.New(conn), Fluxo: fluxo.New(conn),
+			Backup: bk, ExigirMTLS: cfg.ExigirMTLS,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

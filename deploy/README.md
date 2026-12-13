@@ -1,0 +1,72 @@
+# Deploy na VPS
+
+API em Docker atrás do nginx global da VPS. O nginx termina o HTTPS e exige o certificado do dispositivo (mTLS); a API só escuta em `127.0.0.1:8081` e confere de novo o certificado (cabeçalhos do nginx) e o login.
+
+## 1. Primeira instalação
+
+```bash
+sudo git clone https://github.com/ThiagoPffer/piffer-financas.git /srv/piffer-financas
+cd /srv/piffer-financas
+sudo mkdir -p pki backup
+sudo chown 65532:65532 pki backup        # usuário nonroot do container
+sudo chmod 755 pki                       # o nginx lê ca.crt e crl.pem daqui
+VERSION=$(git describe --tags --always) sudo -E docker compose up -d --build
+sudo docker compose exec api api set-password -login thiago   # pede a senha (mín. 10 caracteres)
+sudo docker compose exec api api pki init                     # cria a CA dos dispositivos
+```
+
+## 2. nginx
+
+1. Crie o DNS `financas.thpiffer.cloud` apontando para a VPS (ou ajuste o nome no arquivo).
+2. Copie `deploy/nginx/financas.conf` para `/etc/nginx/sites-available/`, ligue em `sites-enabled` e ajuste `server_name` e o certificado HTTPS (`sudo certbot certonly --nginx -d financas.thpiffer.cloud`).
+3. `sudo nginx -t && sudo nginx -s reload`.
+
+Sem certificado de dispositivo, o nginx responde 400 antes de chegar na API.
+
+## 3. Certificados por dispositivo
+
+```bash
+sudo docker compose exec api api pki emitir -nome notebook-thiago   # mostra o caminho do .p12 e a senha (uma vez)
+sudo docker compose exec api api pki listar
+sudo docker compose exec api api pki revogar -nome notebook-thiago  # a API recusa na hora
+sudo nginx -s reload                                                 # o nginx passa a recusar no handshake
+```
+
+O `.p12` fica em `/srv/piffer-financas/pki/emitidos/`. Leve-o ao dispositivo (pendrive, scp) e importe em **Configurações > Este dispositivo**, com a senha mostrada na emissão. Apague o `.p12` da VPS depois de instalar.
+
+`ca.key` nunca sai da VPS. Faça cópia dela junto com o backup off-site: sem ela, é preciso emitir todos os certificados de novo.
+
+## 4. Backup
+
+- A API grava uma cópia do banco (`VACUUM INTO`) todo dia às `FIN_BACKUP_HORA` (padrão 03:00, horário de Brasília) em `/srv/piffer-financas/backup`, mantendo `FIN_BACKUP_MANTER` cópias (padrão 14). Se o último backup tem mais de 24 h ao iniciar, roda um minuto depois.
+- Fora da VPS: configure o `rclone` no host (`rclone config`) e o cron:
+  ```
+  30 3 * * * FIN_RCLONE_DESTINO=gdrive:piffer-financas/backup /srv/piffer-financas/deploy/backup-offsite.sh >> /var/log/financas-backup.log 2>&1
+  ```
+- No cliente, **Configurações > Servidor** mostra o último backup e tem **Baixar cópia do banco** (salva no PC).
+- Restaurar: pare a API, copie o arquivo do backup para o volume como `financas.db` e suba de novo:
+  ```bash
+  sudo docker compose stop api
+  sudo docker compose cp -a backup/financas-AAAAMMDD-HHMMSS.db api:/data/financas.db
+  sudo docker compose start api
+  ```
+
+## 5. Atualizar
+
+```bash
+cd /srv/piffer-financas && sudo git pull
+VERSION=$(git describe --tags --always) sudo -E docker compose up -d --build
+```
+
+As migrations rodam sozinhas ao iniciar.
+
+## Variáveis
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `FIN_EXIGIR_MTLS` | `false` (compose: `true`) | Recusa requisições sem `X-Client-Verify: SUCCESS` do nginx (exceto `/api/health`). |
+| `FIN_BACKUP_DIR` | vazio (imagem: `/backup`) | Onde ficam as cópias; vazio desativa. |
+| `FIN_BACKUP_HORA` | `03:00` | Horário diário (Brasília). |
+| `FIN_BACKUP_MANTER` | `14` | Quantas cópias guardar. |
+| `FIN_PKI_DIR` | `./pki` (imagem: `/pki`) | CA, CRL e `.p12` emitidos. |
+| `FIN_PORTA` (compose) | `8081` | Porta em 127.0.0.1 usada pelo nginx. |
