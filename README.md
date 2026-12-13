@@ -17,6 +17,20 @@ Variáveis: `FIN_ADDR` (padrão `:8080`), `FIN_DB_PATH` (padrão `./data/financa
 
 Migrations: arquivos `api/internal/db/migrations/NNNN_nome.sql`, aplicados em ordem na subida e registrados em `schema_migrations`. Nunca editar uma migration já aplicada; criar outra.
 
+### Usuário e login
+
+Usuário único. Para criar ou trocar a senha (encerra todas as sessões):
+
+```bash
+go run ./cmd/api set-password -login thiago                       # local
+docker compose run --rm api set-password -login thiago            # no container
+```
+
+- `POST /api/auth/login` `{"login","senha","dispositivo"}` → `{"token","expira_em"}`
+- Demais rotas (exceto `/api/health`): header `Authorization: Bearer <token>`.
+- `POST /api/auth/logout`, `GET /api/auth/me`.
+- Sessão expira após 30 dias sem uso. 5 falhas seguidas em 15 min bloqueiam o login por 15 min (HTTP 429 com `Retry-After`).
+
 ### Docker
 
 ```bash

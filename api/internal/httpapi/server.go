@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
 )
 
 // Version é preenchida no build (-ldflags "-X .../httpapi.Version=...").
@@ -14,14 +16,20 @@ var Version = "dev"
 
 // Server agrupa as dependências dos handlers.
 type Server struct {
-	DB  *sql.DB
-	Log *slog.Logger
+	DB   *sql.DB
+	Log  *slog.Logger
+	Auth *auth.Service
 }
 
 // Handler monta o roteador com os middlewares padrão.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	// Rotas públicas.
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	// Rotas autenticadas.
+	mux.Handle("POST /api/auth/logout", s.requireAuth(http.HandlerFunc(s.logout)))
+	mux.Handle("GET /api/auth/me", s.requireAuth(http.HandlerFunc(s.me)))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})
@@ -34,6 +42,17 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		status, code = "db_indisponivel", http.StatusServiceUnavailable
 	}
 	WriteJSON(w, code, map[string]string{"status": status, "version": Version})
+}
+
+// ReadJSON decodifica o corpo (até 1 MiB) em v, rejeitando campos desconhecidos.
+func ReadJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid_json", "corpo JSON inválido: "+err.Error())
+		return false
+	}
+	return true
 }
 
 // WriteJSON serializa v como JSON com o status informado.
