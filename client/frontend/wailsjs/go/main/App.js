@@ -14,6 +14,10 @@ export function EscolherCertificado() {
   return window['go']['main']['App']['EscolherCertificado']();
 }
 
+export function EscolherPlanilha() {
+  return window['go']['main']['App']['EscolherPlanilha']();
+}
+
 export function ExportarFluxoAnual(arg1) {
   return window['go']['main']['App']['ExportarFluxoAnual'](arg1);
 }

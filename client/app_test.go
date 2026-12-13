@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -80,5 +81,23 @@ func TestFluxoApp(t *testing.T) {
 	}
 	if _, err := sec.Get(secrets.KeyToken); err == nil {
 		t.Fatal("token deveria ter sido apagado")
+	}
+}
+
+func TestLerPlanilha(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/Finanças.xlsx"
+	if err := os.WriteFile(p, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pl, err := lerPlanilha(p)
+	if err != nil || pl.Nome != "Finanças.xlsx" || pl.Tamanho != 3 || pl.Base64 != "YWJj" {
+		t.Fatalf("%v %+v", err, pl)
+	}
+	if filepathBase(`C:\apps\Finanças.xlsx`) != "Finanças.xlsx" {
+		t.Fatal("separador do Windows")
+	}
+	if _, err := lerPlanilha(dir + "/nao-existe.xlsx"); err == nil {
+		t.Fatal("arquivo ausente deveria falhar")
 	}
 }

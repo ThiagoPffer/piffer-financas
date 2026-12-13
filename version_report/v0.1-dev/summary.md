@@ -43,6 +43,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 
 ### FIN-0008 — Importação da planilha
 - Importar todos os anos (desde 2023) a partir do .xlsx exportado.
+- implementada (FIN-0008)
 
 ### FIN-0009 — Deploy e restrição de acesso
 - Container na VPS atrás do nginx; mTLS (emissão/revogação de certificados por dispositivo); backup diário do SQLite.

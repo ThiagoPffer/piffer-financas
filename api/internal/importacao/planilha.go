@@ -1,0 +1,350 @@
+// Package importacao lê a planilha de finanças (.xlsx) e grava contas, saldos,
+// lançamentos, compras parceladas e recorrências.
+package importacao
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/xuri/excelize/v2"
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Planilha é o conteúdo lido do arquivo.
+type Planilha struct {
+	Abas   []string
+	Contas []ContaPlanilha
+	Meses  []Mes // em ordem de competência
+	Avisos []string
+}
+
+// ContaPlanilha vem da aba Saldos.
+type ContaPlanilha struct {
+	Nome  string
+	Grupo string // liquido, nao_liquido, dolar
+	Saldo int64  // centavos
+}
+
+// Item é uma linha com descrição e valor.
+type Item struct {
+	Descricao string
+	Valor     int64
+	Data      string // AAAA-MM-DD quando a descrição traz "(dd/mm)"; senão vazio
+}
+
+// Fatura é um bloco "Fatura X - detalhamento".
+type Fatura struct {
+	Cartao    string
+	Cabecalho string // nome no título do bloco ("Fatura itaú - detalhamento" → "itaú")
+	Total     int64
+	Itens     []Item
+	Linha     string // descrição da linha do fluxo que aponta para o TOTAL do bloco
+}
+
+// Mes é uma coluna de mês de uma aba "Fluxo AAAA".
+type Mes struct {
+	Competencia  string
+	Beneficio    []Item
+	Movimentacao []Item // sem as linhas de fatura
+	Faturas      []Fatura
+	Total        *int64 // TOTAL da planilha, para conferência
+}
+
+var (
+	reAbaFluxo = regexp.MustCompile(`^(?i)fluxo\s+(\d{4})$`)
+	reDataDesc = regexp.MustCompile(`^\((\d{1,2})/(\d{1,2})\)\s*(.+)$`)
+	reRef      = regexp.MustCompile(`^=?\$?([A-Z]{1,3})\$?(\d+)$`)
+	meses      = map[string]int{"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
+		"julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
+)
+
+// chave normaliza texto: minúsculas, sem acentos e espaços repetidos.
+func chave(s string) string {
+	t := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+	r, _, _ := transform.String(t, strings.ToLower(strings.TrimSpace(s)))
+	return strings.Join(strings.Fields(r), " ")
+}
+
+// centavos converte o valor cru da célula; ok=false se não for número.
+func centavos(raw string) (int64, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, false
+	}
+	return int64(math.Round(v * 100)), true
+}
+
+// Ler abre o .xlsx e interpreta as abas Saldos e "Fluxo AAAA".
+func Ler(dados []byte) (*Planilha, error) {
+	f, err := excelize.OpenReader(bytes.NewReader(dados))
+	if err != nil {
+		return nil, fmt.Errorf("arquivo não é uma planilha .xlsx válida")
+	}
+	defer f.Close()
+	p := &Planilha{Abas: f.GetSheetList()}
+	for _, aba := range p.Abas {
+		if chave(aba) == "saldos" {
+			if err := p.lerSaldos(f, aba); err != nil {
+				return nil, err
+			}
+		}
+	}
+	anos := map[int]string{}
+	for _, aba := range p.Abas {
+		if m := reAbaFluxo.FindStringSubmatch(strings.TrimSpace(aba)); m != nil {
+			ano, _ := strconv.Atoi(m[1])
+			anos[ano] = aba
+		}
+	}
+	if len(anos) == 0 {
+		return nil, fmt.Errorf("nenhuma aba \"Fluxo AAAA\" encontrada")
+	}
+	lista := make([]int, 0, len(anos))
+	for a := range anos {
+		lista = append(lista, a)
+	}
+	sort.Ints(lista)
+	for _, ano := range lista {
+		if err := p.lerFluxo(f, anos[ano], ano); err != nil {
+			return nil, err
+		}
+	}
+	sort.SliceStable(p.Meses, func(i, j int) bool { return p.Meses[i].Competencia < p.Meses[j].Competencia })
+	return p, nil
+}
+
+func (p *Planilha) lerSaldos(f *excelize.File, aba string) error {
+	rows, err := f.GetRows(aba, excelize.Options{RawCellValue: true})
+	if err != nil {
+		return err
+	}
+	for i, row := range rows {
+		if len(row) == 0 {
+			continue
+		}
+		a := chave(row[0])
+		grupo := ""
+		switch {
+		case strings.HasPrefix(a, "total liquido"):
+			grupo = "liquido"
+		case strings.HasPrefix(a, "total nao-liquido"), strings.HasPrefix(a, "total nao liquido"):
+			grupo = "nao_liquido"
+		case strings.HasPrefix(a, "dolar"):
+			grupo = "dolar"
+		}
+		if grupo == "" {
+			continue
+		}
+		var valores []string
+		if i+1 < len(rows) {
+			valores = rows[i+1]
+		}
+		for c := 1; c < len(row); c++ {
+			nome := strings.TrimSpace(row[c])
+			if nome == "" {
+				continue
+			}
+			var v int64
+			if c < len(valores) {
+				v, _ = centavos(valores[c])
+			}
+			p.Contas = append(p.Contas, ContaPlanilha{Nome: nome, Grupo: grupo, Saldo: v})
+		}
+	}
+	return nil
+}
+
+func cel(rows [][]string, r, c int) string {
+	if r < len(rows) && c < len(rows[r]) {
+		return strings.TrimSpace(rows[r][c])
+	}
+	return ""
+}
+
+func (p *Planilha) lerFluxo(f *excelize.File, aba string, ano int) error {
+	rows, err := f.GetRows(aba, excelize.Options{RawCellValue: true})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	largura := 0
+	for _, r := range rows {
+		if len(r) > largura {
+			largura = len(r)
+		}
+	}
+	for c := 0; c < largura; c += 2 {
+		mes, ok := meses[chave(cel(rows, 0, c))]
+		if !ok {
+			continue
+		}
+		m, err := p.lerMes(f, aba, rows, c, ano, mes)
+		if err != nil {
+			return err
+		}
+		p.Meses = append(p.Meses, m)
+	}
+	return nil
+}
+
+// lerMes percorre a coluna de um mês: blocos VA/VR, Movimentações e detalhamentos de fatura.
+func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano, mes int) (Mes, error) {
+	m := Mes{Competencia: fmt.Sprintf("%04d-%02d", ano, mes)}
+	colValor, _ := excelize.ColumnNumberToName(c + 2)
+	const (
+		nenhum = iota
+		va
+		mov
+		fat
+	)
+	estado := nenhum
+	// Linha (1-based) do TOTAL de cada bloco de fatura → índice em m.Faturas.
+	totalFatura := map[int]int{}
+	type pendente struct {
+		item Item
+		ref  int // linha referenciada pela fórmula (0 se não for referência simples)
+	}
+	var movs []pendente
+	for r := 1; r < len(rows); r++ {
+		rotulo := cel(rows, r, c)
+		k := chave(rotulo)
+		raw := cel(rows, r, c+1)
+		switch {
+		case k == "va/vr" || k == "va" || k == "vr" || k == "va / vr":
+			estado = va
+			continue
+		case strings.HasPrefix(k, "movimentac"):
+			estado = mov
+			continue
+		case strings.Contains(k, "detalhamento"):
+			estado = fat
+			nome := rotulo
+			if i := strings.Index(rotulo, " - "); i >= 0 {
+				nome = rotulo[:i]
+			}
+			nome = strings.TrimSpace(nome)
+			if strings.HasPrefix(strings.ToLower(nome), "fatura ") {
+				nome = strings.TrimSpace(nome[len("fatura "):])
+			}
+			m.Faturas = append(m.Faturas, Fatura{Cartao: nome, Cabecalho: nome})
+			continue
+		}
+		if k == "" {
+			continue
+		}
+		switch estado {
+		case va:
+			if k == "gastos" || k == "total" || k == "saldo" {
+				continue
+			}
+			if it, ok := item(rotulo, raw, ano, mes); ok {
+				m.Beneficio = append(m.Beneficio, it)
+			}
+		case mov:
+			if k == "total" {
+				if v, ok := centavos(raw); ok {
+					m.Total = &v
+				}
+				continue
+			}
+			if k == "acumulado no ano" {
+				continue
+			}
+			it, ok := item(rotulo, raw, ano, mes)
+			if !ok {
+				continue
+			}
+			ref := 0
+			if fo, err := f.GetCellFormula(aba, fmt.Sprintf("%s%d", colValor, r+1)); err == nil && fo != "" {
+				if x := reRef.FindStringSubmatch(strings.TrimSpace(fo)); x != nil && x[1] == colValor {
+					ref, _ = strconv.Atoi(x[2])
+				}
+			}
+			movs = append(movs, pendente{it, ref})
+		case fat:
+			fa := &m.Faturas[len(m.Faturas)-1]
+			if k == "total" {
+				fa.Total, _ = centavos(raw)
+				totalFatura[r+1] = len(m.Faturas) - 1
+				continue
+			}
+			if it, ok := item(rotulo, raw, ano, mes); ok {
+				fa.Itens = append(fa.Itens, it)
+			}
+		}
+	}
+	for _, x := range movs {
+		if i, ok := totalFatura[x.ref]; ok && x.ref > 0 {
+			fa := &m.Faturas[i]
+			fa.Linha = x.item.Descricao
+			if n := strings.TrimSpace(strings.TrimPrefix(x.item.Descricao, "Fatura ")); n != "" && n != x.item.Descricao {
+				fa.Cartao = n
+			}
+			continue
+		}
+		m.Movimentacao = append(m.Movimentacao, x.item)
+	}
+	for _, fa := range m.Faturas {
+		var soma int64
+		for _, it := range fa.Itens {
+			soma += it.Valor
+		}
+		if soma != fa.Total {
+			p.Avisos = append(p.Avisos, fmt.Sprintf("%s, fatura %s: soma dos itens (%s) difere do TOTAL (%s)",
+				m.Competencia, fa.Cartao, fmtCent(soma), fmtCent(fa.Total)))
+		}
+		if fa.Linha == "" && len(fa.Itens) > 0 {
+			p.Avisos = append(p.Avisos, fmt.Sprintf("%s, fatura %s: nenhuma linha do fluxo aponta para o TOTAL; o total entra como linha de fatura calculada",
+				m.Competencia, fa.Cartao))
+		}
+	}
+	return m, nil
+}
+
+// item monta a linha; ignora valor vazio, não numérico ou zero.
+func item(rotulo, raw string, ano, mes int) (Item, bool) {
+	v, ok := centavos(raw)
+	if !ok || v == 0 {
+		return Item{}, false
+	}
+	it := Item{Descricao: strings.Join(strings.Fields(rotulo), " "), Valor: v}
+	if x := reDataDesc.FindStringSubmatch(it.Descricao); x != nil {
+		d, _ := strconv.Atoi(x[1])
+		mm, _ := strconv.Atoi(x[2])
+		a := ano
+		if mm-mes > 6 {
+			a--
+		} else if mes-mm > 6 {
+			a++
+		}
+		data := fmt.Sprintf("%04d-%02d-%02d", a, mm, d)
+		if _, err := time.Parse(time.DateOnly, data); err == nil {
+			it.Descricao = x[3]
+			it.Data = data
+		}
+	}
+	return it, true
+}
+
+func fmtCent(v int64) string {
+	s := ""
+	if v < 0 {
+		s, v = "-", -v
+	}
+	return fmt.Sprintf("%s%d,%02d", s, v/100, v%100)
+}
