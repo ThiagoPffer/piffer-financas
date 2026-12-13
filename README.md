@@ -51,6 +51,14 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 - `GET /api/fluxo/{ano}`: grade da planilha (linha por descrição × 12 meses); `GET /api/fluxo/{ano}/xlsx` exporta.
 - Lançamentos em conta de benefício ficam fora do TOTAL do mês.
 
+### Cartões e faturas
+
+- `GET/POST /api/cartoes`, `PUT/DELETE /api/cartoes/{id}` — `{"nome","dia_fechamento","dia_vencimento","conta_id"}`; cartão com compras só pode ser arquivado.
+- `POST /api/compras`, `GET/PUT/DELETE /api/compras/{id}` — `{"cartao_id","descricao","data","valor_total","parcelas"}`; valor negativo = compra, positivo = estorno. `POST /api/compras/simulacao` mostra as parcelas sem gravar.
+- `GET /api/cartoes/{id}/faturas/{AAAA-MM}`: itens, total e parcelas comprometidas nos 6 meses seguintes. `GET /api/faturas/{AAAA-MM}`: resumo de todos os cartões.
+- Competência da fatura = mês do vencimento. Compra até o dia do fechamento entra na fatura que fecha naquele mês; centavos do arredondamento vão para a 1ª parcela.
+- O total de cada fatura aparece no fluxo como a linha calculada "Fatura {cartão}" (origem `fatura`), na data do vencimento.
+
 ### Docker
 
 ```bash

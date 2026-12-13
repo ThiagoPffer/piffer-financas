@@ -40,6 +40,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/auth/me", s.requireAuth(http.HandlerFunc(s.me)))
 	s.rotasContas(mux)
 	s.rotasFluxo(mux)
+	s.rotasCartoes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})

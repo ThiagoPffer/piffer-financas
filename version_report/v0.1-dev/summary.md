@@ -35,6 +35,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 
 ### FIN-0006 — Cartões, faturas e parcelamento
 - Cartões e faturas por competência; compra parcelada gera as N parcelas automaticamente; total da fatura entra no fluxo do mês.
+- implementada (FIN-0006)
 
 ### FIN-0007 — Recorrências e VA/VR
 - Lançamentos fixos mensais gerados automaticamente; VA/VR como conta de benefício (recarga, gastos, saldo).

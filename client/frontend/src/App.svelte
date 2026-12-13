@@ -11,6 +11,8 @@
   import RegistrarSaldos from './telas/RegistrarSaldos.svelte'
   import Fluxo from './telas/Fluxo.svelte'
   import LancamentoModal from './telas/Lancamento.svelte'
+  import Cartoes from './telas/Cartoes.svelte'
+  import CompraModal from './telas/Compra.svelte'
   import type { Lancamento } from './lib/fluxo'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
@@ -24,6 +26,18 @@
   let recarregar = $state(0)
   let lancando = $state<{ competencia?: string; lancamento?: Lancamento } | null>(null)
   const lancar = (competencia?: string, lancamento?: Lancamento) => (lancando = { competencia, lancamento })
+  let comprando = $state<{ cartao?: number; compra?: number } | null>(null)
+  const comprar = (cartao?: number, compra?: number) => (comprando = { cartao, compra })
+  let alvoFatura = $state<{ cartao: number; competencia: string } | null>(null)
+  let alvoFluxo = $state<string | null>(null)
+  function verFatura(cartao: number, competencia: string) {
+    alvoFatura = { cartao, competencia }
+    abrir('cartoes')
+  }
+  function verFluxo(competencia: string) {
+    alvoFluxo = competencia
+    abrir('fluxo')
+  }
 
   async function iniciar() {
     try {
@@ -47,6 +61,10 @@
   }
 
   function abrir(t: Tela) {
+    if (t !== tela) {
+      if (t !== 'cartoes') alvoFatura = null
+      if (t !== 'fluxo') alvoFluxo = null
+    }
     tela = t
     api.salvarUltimaTela(t)
   }
@@ -90,7 +108,9 @@
       {:else if tela === 'contas'}
         <Contas onregistrar={() => (registrando = true)} onabrir={abrir} {recarregar} />
       {:else if tela === 'fluxo'}
-        <Fluxo onlancar={lancar} {recarregar} />
+        {#key alvoFluxo}<Fluxo onlancar={lancar} oncompra={() => comprar()} onfatura={verFatura} alvo={alvoFluxo} {recarregar} />{/key}
+      {:else if tela === 'cartoes'}
+        {#key alvoFatura}<Cartoes alvo={alvoFatura} oncompra={comprar} onfluxo={verFluxo} {recarregar} />{/key}
       {:else}
         <EmBreve {tela} />
       {/if}
@@ -98,6 +118,9 @@
   </div>
   {#if lancando}
     <LancamentoModal lancamento={lancando.lancamento} competenciaPadrao={lancando.competencia} onfechar={() => (lancando = null)} onsalvo={() => { lancando = null; recarregar++ }} />
+  {/if}
+  {#if comprando}
+    <CompraModal compraId={comprando.compra} cartaoPadrao={comprando.cartao} onfechar={() => (comprando = null)} onsalvo={() => { comprando = null; recarregar++ }} />
   {/if}
   {#if registrando}
     <RegistrarSaldos onfechar={() => (registrando = false)} onsalvo={() => { registrando = false; recarregar++ }} />

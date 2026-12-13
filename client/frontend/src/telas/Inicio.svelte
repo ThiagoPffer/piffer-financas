@@ -3,6 +3,7 @@
   import { api, erroApi } from '../lib/api'
   import type { Patrimonio } from '../lib/contas'
   import type { Mes } from '../lib/fluxo'
+  import { diaMesISO, dd, type ResumoFatura } from '../lib/cartoes'
   import type { Tela } from '../lib/telas'
   import { fmtMoeda, fmtPct, fmtCotacao } from '../lib/dinheiro'
   import { diasDesde, fmtMesCurto, nomeMes } from '../lib/formato'
@@ -20,6 +21,7 @@
 
   let p = $state<Patrimonio | null>(null)
   let fluxo = $state<Mes | null>(null)
+  let faturas = $state<ResumoFatura[]>([])
   let erro = $state('')
   const hoje = new Date()
 
@@ -30,6 +32,9 @@
       .catch((e) => (erro = erroApi(e).message))
     api.req<Mes>('GET', `/api/fluxo/${hoje.getFullYear()}/${hoje.getMonth() + 1}`)
       .then((r) => (fluxo = r))
+      .catch((e) => (erro = erroApi(e).message))
+    api.req<{ faturas: ResumoFatura[] }>('GET', `/api/faturas/${hoje.getFullYear()}-${dd(hoje.getMonth() + 1)}`)
+      .then((r) => (faturas = r.faturas))
       .catch((e) => (erro = erroApi(e).message))
   })
 
@@ -104,6 +109,18 @@
       {/if}
     </div>
   {/if}
+  {#if faturas.length}
+    <div class="card lateral">
+      <div class="topo"><div class="k">Faturas de {nomeMes(hoje.getMonth())}</div><button class="btn link" onclick={() => onabrir('cartoes')}>Ver cartões</button></div>
+      {#each faturas as f (f.cartao.id)}
+        <div class="row">
+          <span>{f.cartao.nome} <span class="mini2">{`vence ${diaMesISO(f.fatura.vencimento)} · ${f.situacao}`}</span></span>
+          <strong>{fmtMoeda(f.total)}</strong>
+        </div>
+      {/each}
+      <div class="row total"><span>Total</span><strong>{fmtMoeda(faturas.reduce((a, f) => a + f.total, 0))}</strong></div>
+    </div>
+  {/if}
   </div>
 {/if}
 
@@ -131,6 +148,7 @@
   .row strong { font-weight: 500; }
   .row.total { border-bottom: 0; font-weight: 600; }
   .k.sub { margin-top: 8px; }
+  .mini2 { display: block; font-size: 12px; color: var(--texto-3); }
   .topo { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .legenda { font-size: 12px; color: var(--texto-3); display: flex; align-items: center; gap: 6px; }
   .legenda i { display: inline-block; width: 16px; height: 0; border-top: 2px solid #1a56b8; }

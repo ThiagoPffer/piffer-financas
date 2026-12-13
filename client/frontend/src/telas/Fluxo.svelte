@@ -1,17 +1,22 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { api, erroApi } from '../lib/api'
   import { fmtMoeda, fmtNum } from '../lib/dinheiro'
   import { mesesAbrev, nomeOrigem, competencia, type Ano, type BlocoAno, type Lancamento, type Mes } from '../lib/fluxo'
 
-  let { onlancar, recarregar = 0 }: {
+  let { onlancar, oncompra, onfatura, alvo = null, recarregar = 0 }: {
     onlancar: (competencia: string, l?: Lancamento) => void
+    oncompra: () => void
+    onfatura: (cartao: number, competencia: string) => void
+    alvo?: string | null
     recarregar?: number
   } = $props()
 
   const hoje = new Date()
+  const inicial = untrack(() => alvo)
   let modo = $state<'mes' | 'ano'>('mes')
-  let ano = $state(hoje.getFullYear())
-  let mes = $state(hoje.getMonth() + 1)
+  let ano = $state(inicial ? Number(inicial.slice(0, 4)) : hoje.getFullYear())
+  let mes = $state(inicial ? Number(inicial.slice(5)) : hoje.getMonth() + 1)
   let dadosMes = $state<Mes | null>(null)
   let dadosAno = $state<Ano | null>(null)
   let erro = $state('')
@@ -71,6 +76,7 @@
   </div>
   <div class="acoes">
     {#if modo === 'ano'}<button class="btn" onclick={exportar}>Exportar .xlsx</button>{/if}
+    {#if modo === 'mes'}<button class="btn" onclick={oncompra}>+ Compra no cartão</button>{/if}
     <button class="btn primario" onclick={() => onlancar(competencia(ano, mes))}>+ Lançamento</button>
   </div>
 </div>
@@ -101,6 +107,7 @@
             <option value="">Todas as origens</option>
             <option value="manual">Manual</option>
             <option value="recorrencia">Recorrência</option>
+            <option value="fatura">Fatura</option>
             <option value="importado">Importado</option>
           </select>
         </div>
@@ -109,14 +116,20 @@
         <colgroup><col style="width: 64px" /><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 90px" /></colgroup>
         <thead><tr><th scope="col">Dia</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
         <tbody>
-          {#each filtrados as l (l.id)}
+          {#each filtrados as l (l.id || 'fatura-' + l.cartao_id)}
             <tr>
               <td>{l.data.slice(8)}{#if l.data.slice(0, 7) !== l.competencia}<span class="outra" title="Data em outro mês: {l.data}">*</span>{/if}</td>
               <th scope="row">{l.descricao}</th>
               <td><span class="tag">{nomeOrigem[l.origem]}</span></td>
               <td>{l.conta_nome ?? '—'}</td>
               <td class="num" class:neg={l.valor < 0}>{fmtNum(l.valor)}</td>
-              <td><button class="btn link" onclick={() => onlancar(dadosMes!.competencia, l)}>Editar</button></td>
+              <td>
+                {#if l.origem === 'fatura'}
+                  <button class="btn link" onclick={() => onfatura(l.cartao_id!, l.competencia)}>Ver fatura</button>
+                {:else}
+                  <button class="btn link" onclick={() => onlancar(dadosMes!.competencia, l)}>Editar</button>
+                {/if}
+              </td>
             </tr>
           {:else}
             <tr><td colspan="6" class="vazio">{dadosMes.lancamentos.length ? 'Nada encontrado com esse filtro.' : 'Nenhum lançamento neste mês.'}</td></tr>
@@ -137,7 +150,7 @@
           <colgroup><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 90px" /></colgroup>
           <thead><tr><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
           <tbody>
-            {#each va.lancamentos as l (l.id)}
+            {#each va.lancamentos as l (l.id || 'fatura-' + l.cartao_id)}
               <tr>
                 <th scope="row">{l.descricao}</th>
                 <td><span class="tag">{nomeOrigem[l.origem]}</span></td>
