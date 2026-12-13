@@ -117,7 +117,7 @@
         <thead><tr><th scope="col">Dia</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
         <tbody>
           {#each filtrados as l (l.id || 'fatura-' + l.cartao_id)}
-            <tr>
+            <tr class:previsto={l.previsto} title={l.previsto ? 'Previsto' : undefined}>
               <td>{l.data.slice(8)}{#if l.data.slice(0, 7) !== l.competencia}<span class="outra" title="Data em outro mês: {l.data}">*</span>{/if}</td>
               <th scope="row">{l.descricao}</th>
               <td><span class="tag">{nomeOrigem[l.origem]}</span></td>
@@ -151,7 +151,7 @@
           <thead><tr><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
           <tbody>
             {#each va.lancamentos as l (l.id || 'fatura-' + l.cartao_id)}
-              <tr>
+              <tr class:previsto={l.previsto} title={l.previsto ? 'Previsto' : undefined}>
                 <th scope="row">{l.descricao}</th>
                 <td><span class="tag">{nomeOrigem[l.origem]}</span></td>
                 <td>{l.conta_nome}</td>
@@ -174,6 +174,7 @@
 {:else if dadosAno}
   <div class="legenda">
     <span>Visão no formato da planilha: uma linha por descrição, uma coluna por mês.</span>
+    <span><em class="previsto">Itálico cinza</em> = previsto (recorrências e faturas futuras).</span>
     <span>Clique no mês para abrir o detalhe.</span>
     {#if msgExport}<span class="sucesso">{msgExport}</span>{/if}
   </div>
@@ -191,7 +192,7 @@
           {#each b.linhas as l}
             <tr>
               <th scope="row" class="desc">{l.descricao}</th>
-              {#each l.valores as v}<td class="num" class:neg={v !== null && v < 0}>{val(v)}</td>{/each}
+              {#each l.valores as v, i}<td class="num" class:neg={v !== null && v < 0} class:previsto={l.previstos[i]}>{val(v)}</td>{/each}
               <td class="num forte">{fmtNum(l.total)}</td>
             </tr>
           {:else}
@@ -237,6 +238,7 @@
   .sem-pad { padding: 0; overflow: hidden; gap: 0; }
   .topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 16px 10px; }
   .filtros { display: flex; gap: 8px; flex-wrap: wrap; }
+  .previsto, .previsto th, .previsto td, td.previsto { font-style: italic; color: var(--texto-3); }
   .tag { font-size: 12px; color: var(--texto-2); background: #eef1f5; padding: 3px 8px; border-radius: 2px; white-space: nowrap; }
   .vazio { color: var(--texto-3); font-size: 13px; }
   .outra { color: var(--texto-3); margin-left: 2px; }
