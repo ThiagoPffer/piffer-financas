@@ -9,6 +9,8 @@ import (
 
 	"github.com/xuri/excelize/v2"
 
+	"github.com/ThiagoPffer/piffer-financas/api/internal/cartoes"
+
 	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
 )
 
@@ -141,3 +143,29 @@ func TestValidacao(t *testing.T) {
 }
 
 func ptr(v int64) *int64 { return &v }
+
+func TestFaturaNoFluxo(t *testing.T) {
+	ctx := context.Background()
+	s, inter, _ := novo(t)
+	k, err := s.Cartao.Criar(ctx, cartoes.DadosCartao{Nome: "Cresol", DiaFechamento: 3, DiaVencimento: 10, ContaID: &inter})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Cartao.CriarCompra(ctx, cartoes.DadosCompra{CartaoID: k.ID, Descricao: "Teclado", Data: "2026-12-08", ValorTotal: -19000, Parcelas: 8}, "")
+	s.Criar(ctx, Dados{Descricao: "Salário", Valor: 692400, Data: "2027-01-05"}, "")
+	m, err := s.VisaoMes(ctx, 2027, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Lancamentos) != 2 || m.Resumo.Total != 692400-2375 {
+		t.Fatalf("mês: %+v", m)
+	}
+	f := m.Lancamentos[1]
+	if f.Origem != "fatura" || f.Descricao != "Fatura Cresol" || f.CartaoID == nil || f.Data != "2027-01-10" || f.ID != 0 {
+		t.Fatalf("linha de fatura: %+v", f)
+	}
+	a, _ := s.VisaoAno(ctx, 2027)
+	if len(a.Movimentacao.Linhas) != 2 || a.Movimentacao.Linhas[1].Valores[7] == nil || a.Movimentacao.Linhas[1].Valores[8] != nil {
+		t.Fatalf("grade: %+v", a.Movimentacao.Linhas)
+	}
+}

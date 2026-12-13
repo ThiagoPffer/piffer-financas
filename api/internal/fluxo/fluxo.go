@@ -7,8 +7,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/ThiagoPffer/piffer-financas/api/internal/cartoes"
 )
 
 var ErrNaoEncontrado = errors.New("lançamento não encontrado")
@@ -31,15 +34,19 @@ type Lancamento struct {
 	ContaNome   *string `json:"conta_nome"`
 	Beneficio   bool    `json:"beneficio"`
 	Origem      string  `json:"origem"`
+	// CartaoID vem preenchido nas linhas de fatura (origem "fatura"), que são
+	// calculadas a partir das parcelas e não podem ser editadas.
+	CartaoID *int64 `json:"cartao_id,omitempty"`
 }
 
 // Store acessa o banco.
 type Store struct {
-	DB *sql.DB
+	DB     *sql.DB
+	Cartao *cartoes.Store
 }
 
 // New cria o Store.
-func New(db *sql.DB) *Store { return &Store{DB: db} }
+func New(db *sql.DB) *Store { return &Store{DB: db, Cartao: cartoes.New(db)} }
 
 const selectLanc = `SELECT l.id, l.descricao, l.valor, l.data, l.competencia, l.conta_id, c.nome,
 	COALESCE(c.tipo = 'beneficio', 0), l.origem
@@ -155,7 +162,8 @@ func (s *Store) Excluir(ctx context.Context, id int64) error {
 	return nil
 }
 
-// doAno lista os lançamentos com competência no ano, ordenados por data.
+// doAno lista os lançamentos com competência no ano, mais as linhas de fatura
+// calculadas, ordenados por competência e data.
 func (s *Store) doAno(ctx context.Context, ano int) ([]Lancamento, error) {
 	rows, err := s.DB.QueryContext(ctx, selectLanc+` WHERE l.competencia BETWEEN ? AND ? ORDER BY l.competencia, l.data, l.id`,
 		fmt.Sprintf("%04d-01", ano), fmt.Sprintf("%04d-12", ano))
@@ -171,7 +179,27 @@ func (s *Store) doAno(ctx context.Context, ano int) ([]Lancamento, error) {
 		}
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	fats, err := s.Cartao.TotaisNoAno(ctx, ano)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fats {
+		id := f.CartaoID
+		out = append(out, Lancamento{
+			Descricao: "Fatura " + f.Nome, Valor: f.Total, Data: f.Vencimento, Competencia: f.Competencia,
+			ContaID: f.ContaID, ContaNome: f.ContaNome, Beneficio: f.Beneficio, Origem: "fatura", CartaoID: &id,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Competencia != out[j].Competencia {
+			return out[i].Competencia < out[j].Competencia
+		}
+		return out[i].Data < out[j].Data
+	})
+	return out, nil
 }
 
 // saldoBeneficioAntes soma os lançamentos de contas de benefício antes do ano.

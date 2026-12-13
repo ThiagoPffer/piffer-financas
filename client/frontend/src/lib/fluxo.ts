@@ -10,6 +10,7 @@ export interface Lancamento {
   conta_nome: string | null
   beneficio: boolean
   origem: Origem
+  cartao_id?: number
 }
 
 export interface Mes {
