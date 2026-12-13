@@ -6,6 +6,9 @@
   import Menu from './componentes/Menu.svelte'
   import Configuracoes from './telas/Configuracoes.svelte'
   import EmBreve from './telas/EmBreve.svelte'
+  import Inicio from './telas/Inicio.svelte'
+  import Contas from './telas/Contas.svelte'
+  import RegistrarSaldos from './telas/RegistrarSaldos.svelte'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
 
@@ -13,6 +16,9 @@
   let me = $state<Me | null>(null)
   let tela = $state<Tela>('painel')
   let aviso = $state('')
+  let registrando = $state(false)
+  // Incrementado quando dados mudam fora da tela aberta (ex.: modal de saldos).
+  let recarregar = $state(0)
 
   async function iniciar() {
     try {
@@ -74,11 +80,18 @@
     <main class="conteudo">
       {#if tela === 'config'}
         <Configuracoes {me} onsair={sair} />
+      {:else if tela === 'painel'}
+        <Inicio login={me.login} onregistrar={() => (registrando = true)} {recarregar} />
+      {:else if tela === 'contas'}
+        <Contas onregistrar={() => (registrando = true)} onabrir={abrir} {recarregar} />
       {:else}
         <EmBreve {tela} />
       {/if}
     </main>
   </div>
+  {#if registrando}
+    <RegistrarSaldos onfechar={() => (registrando = false)} onsalvo={() => { registrando = false; recarregar++ }} />
+  {/if}
 {/if}
 
 <style>

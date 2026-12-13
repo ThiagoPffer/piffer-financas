@@ -26,6 +26,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 - Projeto Wails + Svelte com tela de login e consumo da API.
 
 ### FIN-0004 — Contas e saldos
+- implementada (FIN-0004)
 - Cadastro de contas; histórico de saldos; total líquido e não-líquido; conversão de conta em dólar (cotação PTAX/BCB).
 
 ### FIN-0005 — Lançamentos e visão mensal

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, erroApi, type Me, type Status } from '../lib/api'
-  import { fmtDataHora, fmtMesAno, fmtDigital } from '../lib/formato'
+  import { fmtDataHora, fmtMesAno, fmtDigital, fmtData } from '../lib/formato'
+  import { fmtCotacao } from '../lib/dinheiro'
+  import type { Cotacao } from '../lib/contas'
 
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
@@ -26,7 +28,21 @@
   let senhaConf = $state('')
   let msgSenha = $state<{ ok: boolean; texto: string } | null>(null)
 
+  let cotacao = $state<Cotacao | null>(null)
+  let erroCotacao = $state('')
+
+  async function carregarCotacao() {
+    if (!me) return
+    try {
+      cotacao = await api.req<Cotacao>('GET', '/api/cotacoes/usd')
+      erroCotacao = ''
+    } catch (e) {
+      erroCotacao = erroApi(e).message
+    }
+  }
+
   async function carregar() {
+    carregarCotacao()
     carregando = true
     try {
       status = await api.status()
@@ -177,6 +193,16 @@
     {/if}
     {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
   </section>
+
+  {#if me}
+    <section class="card">
+      <div class="k">Cotação do dólar</div>
+      <div class="kv"><span>Fonte</span><strong>PTAX venda · BCB</strong></div>
+      <div class="kv"><span>Última cotação</span><strong>{cotacao ? `${fmtCotacao(cotacao.valor_e4)} em ${fmtData(cotacao.data)}` : '—'}</strong></div>
+      {#if erroCotacao}<div class="erro">{erroCotacao}</div>{/if}
+      <div class="nota">Sem cotação do dia (fim de semana, feriado), usa a última disponível.</div>
+    </section>
+  {/if}
 </div>
 
 <style>
