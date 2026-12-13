@@ -75,6 +75,22 @@ export namespace apiclient {
 
 export namespace main {
 	
+	export class Planilha {
+	    nome: string;
+	    tamanho: number;
+	    base64: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Planilha(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.nome = source["nome"];
+	        this.tamanho = source["tamanho"];
+	        this.base64 = source["base64"];
+	    }
+	}
 	export class Servidor {
 	    ok: boolean;
 	    latency_ms: number;

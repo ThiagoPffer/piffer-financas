@@ -66,6 +66,13 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 - Os meses são gerados como lançamentos (origem `recorrencia`) até dezembro do ano seguinte. Lançamento editado à mão fica `ajustado` e não é sobrescrito; excluído à mão não volta.
 - `previsto` = lançamento de recorrência não ajustado ou fatura, com data futura (itálico cinza no cliente).
 
+### Importação da planilha
+
+- `POST /api/importacao/analise` — `{"arquivo": "<xlsx em base64>"}`: lê as abas Saldos e "Fluxo AAAA" e devolve a proposta (contas, cartões, como cada descrição vai entrar). Não grava nada.
+- `POST /api/importacao` — mesmo arquivo mais as escolhas (`data_saldos`, `contas`, `cartoes`, `beneficio`, `descricoes`, `substituir`). Grava tudo numa transação e confere o TOTAL de cada mês com a planilha. Reimportar exige `"substituir": true` (apaga só o que veio da importação anterior).
+- Linhas "Fatura X" que apontam para o TOTAL do detalhamento viram a linha calculada do cartão; itens "Descrição n/N" viram compras parceladas; descrições presentes nos últimos 3+ meses seguidos são sugeridas como recorrência.
+- Corpo de até 16 MB (no nginx, `client_max_body_size` precisa comportar isso).
+
 ### Docker
 
 ```bash

@@ -9,6 +9,8 @@ export function Entrar(arg1:string,arg2:string,arg3:boolean):Promise<apiclient.M
 
 export function EscolherCertificado():Promise<string>;
 
+export function EscolherPlanilha():Promise<main.Planilha>;
+
 export function ExportarFluxoAnual(arg1:number):Promise<string>;
 
 export function ImportarCertificado(arg1:string,arg2:string):Promise<apiclient.CertInfo>;

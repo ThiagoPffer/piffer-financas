@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -376,4 +377,49 @@ func (a *App) ExportarFluxoAnual(ano int) (string, error) {
 		path += ".xlsx"
 	}
 	return path, toFront(os.WriteFile(path, data, 0o644))
+}
+
+// Planilha é o .xlsx escolhido para importação, em base64 para ir no JSON da API.
+type Planilha struct {
+	Nome    string `json:"nome"`
+	Tamanho int    `json:"tamanho"`
+	Base64  string `json:"base64"`
+}
+
+// LimitePlanilha é o maior .xlsx aceito (a API recebe até 16 MB em base64).
+const LimitePlanilha = 10 << 20
+
+// EscolherPlanilha abre o seletor de .xlsx e lê o arquivo. Nome vazio = cancelado.
+func (a *App) EscolherPlanilha() (Planilha, error) {
+	p, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:   "Planilha de finanças",
+		Filters: []runtime.FileFilter{{DisplayName: "Planilha Excel (*.xlsx)", Pattern: "*.xlsx"}},
+	})
+	if err != nil || p == "" {
+		return Planilha{}, toFront(err)
+	}
+	return lerPlanilha(p)
+}
+
+func lerPlanilha(path string) (Planilha, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return Planilha{}, toFront(err)
+	}
+	if st.Size() > LimitePlanilha {
+		return Planilha{}, toFront(fmt.Errorf("planilha grande demais (%d MB; limite %d MB)", st.Size()>>20, LimitePlanilha>>20))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Planilha{}, toFront(err)
+	}
+	return Planilha{Nome: filepathBase(path), Tamanho: len(data), Base64: base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+// filepathBase aceita separadores do Windows mesmo compilando em outro sistema.
+func filepathBase(p string) string {
+	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }

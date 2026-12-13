@@ -5,7 +5,6 @@
   import Login from './telas/Login.svelte'
   import Menu from './componentes/Menu.svelte'
   import Configuracoes from './telas/Configuracoes.svelte'
-  import EmBreve from './telas/EmBreve.svelte'
   import Inicio from './telas/Inicio.svelte'
   import Contas from './telas/Contas.svelte'
   import RegistrarSaldos from './telas/RegistrarSaldos.svelte'
@@ -14,6 +13,7 @@
   import Cartoes from './telas/Cartoes.svelte'
   import CompraModal from './telas/Compra.svelte'
   import Recorrencias from './telas/Recorrencias.svelte'
+  import Importacao from './telas/Importacao.svelte'
   import type { Lancamento } from './lib/fluxo'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
@@ -114,8 +114,8 @@
         {#key alvoFatura}<Cartoes alvo={alvoFatura} oncompra={comprar} onfluxo={verFluxo} {recarregar} />{/key}
       {:else if tela === 'recorrencias'}
         {#key recarregar}<Recorrencias onfluxo={verFluxo} />{/key}
-      {:else}
-        <EmBreve {tela} />
+      {:else if tela === 'importacao'}
+        <Importacao onfluxo={verFluxo} />
       {/if}
     </main>
   </div>

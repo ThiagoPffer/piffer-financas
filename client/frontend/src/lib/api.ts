@@ -6,6 +6,7 @@ import type { apiclient, main } from '../../wailsjs/go/models'
 export type Me = apiclient.Me
 export type CertInfo = apiclient.CertInfo
 export type Status = main.Status
+export type Planilha = main.Planilha
 
 export interface ErroApi {
   status: number
@@ -45,5 +46,6 @@ export const api = {
     return (txt ? JSON.parse(txt) : undefined) as T
   },
   exportarFluxoAnual: (ano: number) => Go.ExportarFluxoAnual(ano),
+  escolherPlanilha: () => Go.EscolherPlanilha(),
   aoExpirarSessao: (fn: () => void) => EventsOn('sessao:expirada', fn),
 }

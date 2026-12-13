@@ -1,0 +1,267 @@
+package importacao
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+
+	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
+)
+
+// mesPlanilha descreve uma coluna de mês da planilha de teste.
+type mesPlanilha struct {
+	nome   string
+	va     [][2]any // descrição, valor
+	mov    [][2]any
+	fatura [][2]any // itens do cartão
+}
+
+// planilhaTeste monta um .xlsx no formato da planilha real: pares de colunas por mês,
+// blocos VA/VR, Movimentações (com a linha de fatura apontando para o TOTAL do detalhamento).
+func planilhaTeste(t *testing.T, abas map[string][]mesPlanilha) []byte {
+	t.Helper()
+	f := excelize.NewFile()
+	f.SetSheetName("Sheet1", "Saldos")
+	set := func(aba, c string, v any) {
+		if err := f.SetCellValue(aba, c, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("Saldos", "A1", "Total líquido")
+	set("Saldos", "B1", "Inter")
+	set("Saldos", "C1", "CDB Banco")
+	set("Saldos", "B2", 1423.5)
+	set("Saldos", "C2", 41023)
+	set("Saldos", "A8", "Total não-líquido")
+	set("Saldos", "B8", "FGTS")
+	set("Saldos", "B9", 49239)
+	set("Saldos", "A15", "Dólar - cot. R$ 5,7")
+	set("Saldos", "B15", "Conta USD")
+	set("Saldos", "B16", 5023)
+	for aba, ms := range abas {
+		f.NewSheet(aba)
+		for i, m := range ms {
+			cd, _ := excelize.ColumnNumberToName(2*i + 1)
+			cv, _ := excelize.ColumnNumberToName(2*i + 2)
+			set(aba, cd+"1", m.nome)
+			set(aba, cd+"2", "VA/VR")
+			r := 3
+			for _, x := range m.va {
+				set(aba, fmt.Sprintf("%s%d", cd, r), x[0])
+				set(aba, fmt.Sprintf("%s%d", cv, r), x[1])
+				r++
+			}
+			set(aba, fmt.Sprintf("%s%d", cd, r), "GASTOS")
+			set(aba, fmt.Sprintf("%s%d", cd, r+1), "TOTAL")
+			set(aba, fmt.Sprintf("%s%d", cd, r+2), "SALDO")
+			set(aba, cd+"10", "Movimentações financeiras")
+			r = 11
+			var total float64
+			for _, x := range m.mov {
+				set(aba, fmt.Sprintf("%s%d", cd, r), x[0])
+				set(aba, fmt.Sprintf("%s%d", cv, r), x[1])
+				total += toF(x[1])
+				r++
+			}
+			var totFat float64
+			for _, x := range m.fatura {
+				totFat += toF(x[1])
+			}
+			if len(m.fatura) > 0 {
+				set(aba, fmt.Sprintf("%s%d", cd, r), "Fatura Cartão X")
+				set(aba, fmt.Sprintf("%s%d", cv, r), totFat)
+				f.SetCellFormula(aba, fmt.Sprintf("%s%d", cv, r), fmt.Sprintf("%s52", cv))
+				total += totFat
+			}
+			set(aba, cd+"49", "TOTAL")
+			set(aba, cv+"49", total)
+			set(aba, cd+"50", "ACUMULADO NO ANO")
+			set(aba, cd+"51", "Fatura cartão x - detalhamento")
+			set(aba, cd+"52", "TOTAL")
+			set(aba, cv+"52", totFat)
+			for j, x := range m.fatura {
+				set(aba, fmt.Sprintf("%s%d", cd, 53+j), x[0])
+				set(aba, fmt.Sprintf("%s%d", cv, 53+j), x[1])
+			}
+		}
+	}
+	b, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func toF(v any) float64 {
+	switch x := v.(type) {
+	case int:
+		return float64(x)
+	case float64:
+		return x
+	}
+	return 0
+}
+
+func arquivoPadrao(t *testing.T) []byte {
+	return planilhaTeste(t, map[string][]mesPlanilha{
+		"Fluxo 2026": {
+			{nome: "Novembro", va: [][2]any{{"Recarga alelo", 3000}}, mov: [][2]any{{"Salário", 6924}, {"Celesc", -350}, {"Avulso", -10}},
+				fatura: [][2]any{{"Notebook 1/3", -100.01}, {"Tênis 2/2", -50}}},
+			{nome: "Dezembro", va: [][2]any{{"Recarga alelo", 3000}, {"Mercado", 0}}, mov: [][2]any{{"Salário", 6924}, {"Celesc", -360}},
+				fatura: [][2]any{{"Notebook 2/3", -100}, {"Cafe", -14}}},
+		},
+		"Fluxo 2027": {
+			{nome: "Janeiro", va: [][2]any{{"Recarga alelo", 3000}}, mov: [][2]any{{"Salário", 6924}, {"Celesc", -370}},
+				fatura: [][2]any{{"Notebook 3/3", -100}}},
+			{nome: "Fevereiro", va: [][2]any{{"Recarga alelo", 3000}, {"(25/02) Mercado", -120.5}}, mov: [][2]any{{"Salário", 7000}, {"Celesc", -370}}},
+		},
+	})
+}
+
+func novoStore(t *testing.T) *Store {
+	t.Helper()
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := db.Migrate(context.Background(), conn); err != nil {
+		t.Fatal(err)
+	}
+	agora := func() time.Time { return time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC) }
+	fl := fluxo.New(conn)
+	fl.Now, fl.Cartao.Now = agora, agora
+	s := New(conn, fl)
+	s.Now = agora
+	return s
+}
+
+func TestLer(t *testing.T) {
+	p, err := Ler(arquivoPadrao(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Contas) != 4 || p.Contas[0].Saldo != 142350 || p.Contas[3].Grupo != "dolar" {
+		t.Fatalf("contas = %+v", p.Contas)
+	}
+	if len(p.Meses) != 4 || p.Meses[0].Competencia != "2026-11" || p.Meses[3].Competencia != "2027-02" {
+		t.Fatalf("meses = %d", len(p.Meses))
+	}
+	nov := p.Meses[0]
+	if len(nov.Movimentacao) != 3 || len(nov.Faturas) != 1 || nov.Faturas[0].Cartao != "Cartão X" || nov.Faturas[0].Linha != "Fatura Cartão X" {
+		t.Fatalf("novembro = %+v", nov)
+	}
+	if *nov.Total != 692400-35000-1000-15001 {
+		t.Fatalf("total = %d", *nov.Total)
+	}
+	fev := p.Meses[3]
+	if len(fev.Beneficio) != 2 || fev.Beneficio[1].Descricao != "Mercado" || fev.Beneficio[1].Data != "2027-02-25" {
+		t.Fatalf("fevereiro VA = %+v", fev.Beneficio)
+	}
+	if len(p.Meses[1].Beneficio) != 1 {
+		t.Fatal("valor zero deveria ser ignorado")
+	}
+	if _, err := Ler([]byte("não é xlsx")); err == nil {
+		t.Fatal("arquivo inválido deveria falhar")
+	}
+}
+
+func TestAnalisarEImportar(t *testing.T) {
+	ctx := context.Background()
+	s := novoStore(t)
+	arq := arquivoPadrao(t)
+	a, err := s.Analisar(ctx, arq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Inicio != "2026-11" || a.Fim != "2027-02" || len(a.Contas) != 4 || a.Contas[1].Tipo != "investimento" || a.Contas[3].Moeda != "USD" {
+		t.Fatalf("análise: %+v", a)
+	}
+	tipos := map[string]PropDescricao{}
+	for _, d := range a.Descricoes {
+		tipos[d.Chave] = d
+	}
+	if tipos["movimentacao:salario"].Tipo != "recorrencia" || !tipos["movimentacao:celesc"].Variavel || tipos["movimentacao:avulso"].Tipo != "avulso" ||
+		tipos["beneficio:recarga alelo"].Tipo != "recorrencia" || tipos["fatura:fatura cartao x"].Tipo != "fatura" ||
+		tipos["cartao:cartao x:notebook"].Parcelas != 3 || tipos["cartao:cartao x:cafe"].Tipo != "compra" {
+		t.Fatalf("descrições: %+v", a.Descricoes)
+	}
+	if a.Contadores.Compras != 3 || a.Contadores.Recorrencias != 3 || len(a.Cartoes) != 1 || !a.Beneficio.Usado {
+		t.Fatalf("contadores: %+v cartões %+v", a.Contadores, a.Cartoes)
+	}
+
+	e := Escolhas{
+		Cartoes:    []EscCartao{{Nome: "Cartão X", DiaFechamento: 3, DiaVencimento: 10}},
+		Descricoes: []EscDescricao{{Chave: "movimentacao:celesc", Tipo: "avulso"}},
+	}
+	r, err := s.Importar(ctx, arq, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Contas != 4 || r.ContasCriadas != 5 || r.Recorrencias != 2 || r.Compras != 3 || r.CartoesCriados != 1 || r.MesesConferidos != 4 {
+		t.Fatalf("resultado: %+v", r)
+	}
+	if len(r.Divergencias) != 0 {
+		t.Fatalf("divergências: %+v", r.Divergencias)
+	}
+	// Tênis 2/2 em nov: a 1ª parcela (out, antes da planilha) é criada para fechar a compra.
+	var n int
+	var total int64
+	s.DB.QueryRow(`SELECT COUNT(1), SUM(p.valor) FROM parcela p JOIN compra c ON c.id = p.compra_id WHERE c.descricao = 'Tênis'`).Scan(&n, &total)
+	if n != 2 || total != -10000 {
+		t.Fatalf("tênis: %d parcelas, %d", n, total)
+	}
+	// Salário: ligado à recorrência; fevereiro (7000) é o valor da recorrência, jan fica ajustado.
+	rs, err := s.Fluxo.ListarRecorrencias(ctx)
+	if err != nil || len(rs) != 2 {
+		t.Fatalf("recorrências: %v %d", err, len(rs))
+	}
+	m, err := s.Fluxo.VisaoMes(ctx, 2027, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sal fluxo.Lancamento
+	for _, l := range m.Lancamentos {
+		if l.Descricao == "Salário" {
+			sal = l
+		}
+	}
+	if sal.RecorrenciaID == nil || sal.Valor != 700000 || !sal.Previsto || sal.Origem != "importado" {
+		t.Fatalf("salário fev: %+v", sal)
+	}
+	if m.Beneficio.Saldo != 1200000-12050 {
+		t.Fatalf("saldo VA: %d", m.Beneficio.Saldo)
+	}
+	// Sem pular nem duplicar: depois da planilha, a recorrência continua prevista.
+	mar, _ := s.Fluxo.VisaoMes(ctx, 2027, 3)
+	if len(mar.Lancamentos) != 1 || mar.Lancamentos[0].Origem != "recorrencia" || mar.Lancamentos[0].Valor != 700000 {
+		t.Fatalf("março: %+v", mar.Lancamentos)
+	}
+
+	// Reimportar exige substituir e não duplica.
+	if _, err := s.Importar(ctx, arq, e); !errors.Is(err, ErrJaImportado) {
+		t.Fatalf("reimportar sem substituir: %v", err)
+	}
+	var antes int
+	s.DB.QueryRow(`SELECT COUNT(1) FROM lancamento`).Scan(&antes)
+	e.Substituir = true
+	r2, err := s.Importar(ctx, arq, e)
+	if err != nil || r2.ContasCriadas != 0 || r2.CartoesCriados != 0 || len(r2.Divergencias) != 0 {
+		t.Fatalf("substituir: %v %+v", err, r2)
+	}
+	var depois int
+	s.DB.QueryRow(`SELECT COUNT(1) FROM lancamento`).Scan(&depois)
+	if antes != depois {
+		t.Fatalf("lançamentos antes %d depois %d", antes, depois)
+	}
+	a2, _ := s.Analisar(ctx, arq)
+	if !a2.JaImportado || a2.Contas[0].ContaID == nil || a2.Cartoes[0].CartaoID == nil {
+		t.Fatalf("segunda análise: %+v", a2)
+	}
+}
