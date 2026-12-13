@@ -39,3 +39,21 @@ docker compose up -d --build
 ```
 
 A porta não é publicada no host; o acesso externo passa pelo nginx (FIN-0009).
+
+## Cliente Windows (`client/`)
+
+Wails v2 + Svelte 5 (TypeScript). O back Go do cliente faz as chamadas HTTPS com o certificado do dispositivo (mTLS); o front nunca fala direto com a rede.
+
+```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+cd client
+wails dev                                   # desenvolvimento (no Windows)
+wails build -platform windows/amd64         # gera build/bin/piffer-financas.exe
+```
+
+O CI publica o `.exe` como artefato de cada build.
+
+- Configuração em `%APPDATA%\piffer-financas\config.json` (endereço da API, nome do dispositivo, última tela).
+- Certificado `.p12` copiado para `%APPDATA%\piffer-financas\dispositivo.p12`; a senha dele e o token ("manter conectado") ficam no Gerenciador de Credenciais do Windows.
+- Primeiro uso: na tela de login, **Configurações** → informar o endereço da API e importar o `.p12`.
+- Para testar contra a API local sem TLS, o endereço `http://localhost:8080` é aceito.
