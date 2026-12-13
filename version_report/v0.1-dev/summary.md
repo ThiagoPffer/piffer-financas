@@ -22,6 +22,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 - Login de usuário único, token de sessão, limite de tentativas.
 
 ### FIN-0003 — Cliente Windows
+- implementada (FIN-0003)
 - Projeto Wails + Svelte com tela de login e consumo da API.
 
 ### FIN-0004 — Contas e saldos

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "piffer-financas",
+  "outputfilename": "piffer-financas",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "Thiago Piffer"
+  },
+  "info": {
+    "companyName": "piffer",
+    "productName": "piffer finanças",
+    "productVersion": "0.1.0",
+    "comments": "Cliente de finanças pessoais"
+  }
+}

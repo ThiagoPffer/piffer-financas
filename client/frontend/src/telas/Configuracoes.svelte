@@ -1,0 +1,189 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { api, erroApi, type Me, type Status } from '../lib/api'
+  import { fmtDataHora, fmtMesAno, fmtDigital } from '../lib/formato'
+
+  let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
+
+  let status = $state<Status | null>(null)
+  let carregando = $state(true)
+
+  // Servidor e dispositivo
+  let editandoServidor = $state(false)
+  let url = $state('')
+  let dispositivo = $state('')
+  let msgServidor = $state<{ ok: boolean; texto: string } | null>(null)
+
+  // Certificado
+  let caminhoCert = $state('')
+  let senhaCert = $state('')
+  let msgCert = $state<{ ok: boolean; texto: string } | null>(null)
+
+  // Senha
+  let trocandoSenha = $state(false)
+  let senhaAtual = $state('')
+  let senhaNova = $state('')
+  let senhaConf = $state('')
+  let msgSenha = $state<{ ok: boolean; texto: string } | null>(null)
+
+  async function carregar() {
+    carregando = true
+    try {
+      status = await api.status()
+      url = status.api_url
+      dispositivo = status.dispositivo
+      if (!status.api_url) editandoServidor = true
+    } catch (e) {
+      msgServidor = { ok: false, texto: erroApi(e).message }
+    }
+    carregando = false
+  }
+
+  async function salvarServidor(e: SubmitEvent) {
+    e.preventDefault()
+    msgServidor = null
+    try {
+      await api.salvarServidor(url, dispositivo)
+      editandoServidor = false
+      await carregar()
+      msgServidor = status?.servidor.ok ? { ok: true, texto: 'Servidor salvo e conectado.' } : { ok: false, texto: 'Salvo, mas o servidor não respondeu: ' + (status?.servidor.erro ?? '') }
+    } catch (ex) {
+      msgServidor = { ok: false, texto: erroApi(ex).message }
+    }
+  }
+
+  async function escolherCert() {
+    msgCert = null
+    try {
+      caminhoCert = await api.escolherCertificado()
+    } catch (e) {
+      msgCert = { ok: false, texto: erroApi(e).message }
+    }
+  }
+
+  async function importarCert(e: SubmitEvent) {
+    e.preventDefault()
+    msgCert = null
+    try {
+      await api.importarCertificado(caminhoCert, senhaCert)
+      caminhoCert = ''
+      senhaCert = ''
+      await carregar()
+      msgCert = { ok: true, texto: 'Certificado instalado.' }
+    } catch (ex) {
+      msgCert = { ok: false, texto: erroApi(ex).message }
+    }
+  }
+
+  async function alterarSenha(e: SubmitEvent) {
+    e.preventDefault()
+    msgSenha = null
+    if (senhaNova !== senhaConf) {
+      msgSenha = { ok: false, texto: 'A confirmação não confere.' }
+      return
+    }
+    try {
+      await api.alterarSenha(senhaAtual, senhaNova)
+      trocandoSenha = false
+      msgSenha = { ok: true, texto: 'Senha alterada. As outras sessões foram encerradas.' }
+    } catch (ex) {
+      const err = erroApi(ex)
+      msgSenha = {
+        ok: false,
+        texto: err.error === 'invalid_credentials' ? `Senha atual incorreta. ${err.tentativas_restantes ?? ''} tentativa(s) restante(s).` : err.message,
+      }
+    }
+    senhaAtual = senhaNova = senhaConf = ''
+  }
+
+  async function sairDeTodas() {
+    try {
+      await api.sairDeTodas()
+    } finally {
+      onsair()
+    }
+  }
+
+  const situacaoServidor = $derived.by(() => {
+    const s = status?.servidor
+    if (!s) return '—'
+    if (s.ok) return `Conectado · ${s.latency_ms} ms`
+    return s.erro || 'Sem conexão'
+  })
+
+  onMount(carregar)
+</script>
+
+<h1>Configurações</h1>
+
+<div class="grade" aria-busy={carregando}>
+  {#if me}
+    <section class="card">
+      <div class="k">Acesso</div>
+      <div class="kv"><span>Usuário</span><strong>{me.login}</strong></div>
+      <div class="kv"><span>Sessão expira</span><strong>em {me.sessao_expira_dias_sem_uso} dias sem uso</strong></div>
+      <div class="kv"><span>Último login</span><strong>{fmtDataHora(me.ultimo_login)}</strong></div>
+      {#if trocandoSenha}
+        <form class="form" onsubmit={alterarSenha}>
+          <div><label class="lbl" for="sa">Senha atual</label><input class="inp" id="sa" type="password" autocomplete="current-password" bind:value={senhaAtual} required /></div>
+          <div><label class="lbl" for="sn">Nova senha</label><input class="inp" id="sn" type="password" autocomplete="new-password" minlength="10" bind:value={senhaNova} required /></div>
+          <div><label class="lbl" for="sc">Repita a nova senha</label><input class="inp" id="sc" type="password" autocomplete="new-password" bind:value={senhaConf} required /></div>
+          <div class="acoes"><button class="btn primario" type="submit">Salvar senha</button><button class="btn" type="button" onclick={() => (trocandoSenha = false)}>Cancelar</button></div>
+        </form>
+      {:else}
+        <div class="acoes"><button class="btn" onclick={() => { trocandoSenha = true; msgSenha = null }}>Alterar senha</button><button class="btn" onclick={sairDeTodas}>Sair de todas as sessões</button></div>
+      {/if}
+      {#if msgSenha}<div class={msgSenha.ok ? 'sucesso' : 'erro'} role="status">{msgSenha.texto}</div>{/if}
+    </section>
+  {/if}
+
+  <section class="card">
+    <div class="k">Este dispositivo</div>
+    <div class="kv"><span>Nome</span><strong>{status?.dispositivo || '—'}</strong></div>
+    {#if status?.certificado}
+      <div class="kv"><span>Certificado</span><strong>{status.certificado.subject} · válido até {fmtMesAno(status.certificado.not_after)}</strong></div>
+      <div class="kv"><span>Impressão digital</span><strong class="mono" title={status.certificado.fingerprint}>{fmtDigital(status.certificado.fingerprint)}</strong></div>
+    {:else}
+      <div class="kv"><span>Certificado</span><strong>{status?.cert_erro ? 'inválido' : 'não instalado'}</strong></div>
+    {/if}
+    {#if status?.cert_erro}<div class="erro">{status.cert_erro}</div>{/if}
+    <form class="form" onsubmit={importarCert}>
+      <div class="acoes">
+        <button class="btn" type="button" onclick={escolherCert}>Importar certificado (.p12)</button>
+        {#if caminhoCert}<span class="arquivo" title={caminhoCert}>{caminhoCert.split(/[\\/]/).pop()}</span>{/if}
+      </div>
+      {#if caminhoCert}
+        <div><label class="lbl" for="sp">Senha do certificado</label><input class="inp" id="sp" type="password" bind:value={senhaCert} /></div>
+        <div class="acoes"><button class="btn primario" type="submit">Instalar</button></div>
+      {/if}
+    </form>
+    {#if msgCert}<div class={msgCert.ok ? 'sucesso' : 'erro'} role="status">{msgCert.texto}</div>{/if}
+    <div class="nota">Emissão e revogação de certificados são feitas na VPS. Aqui só se instala o certificado recebido. A senha do certificado fica no Gerenciador de Credenciais do Windows.</div>
+  </section>
+
+  <section class="card">
+    <div class="k">Servidor</div>
+    {#if editandoServidor}
+      <form class="form" onsubmit={salvarServidor}>
+        <div><label class="lbl" for="url">Endereço</label><input class="inp" id="url" placeholder="https://financas.seu-dominio" bind:value={url} required /></div>
+        <div><label class="lbl" for="disp">Nome deste dispositivo</label><input class="inp" id="disp" bind:value={dispositivo} /></div>
+        <div class="acoes"><button class="btn primario" type="submit">Salvar</button>{#if status?.api_url}<button class="btn" type="button" onclick={() => (editandoServidor = false)}>Cancelar</button>{/if}</div>
+      </form>
+    {:else}
+      <div class="kv"><span>Endereço</span><strong>{status?.api_url || '—'}</strong></div>
+      <div class="kv"><span>Situação</span><strong class:off={status && !status.servidor.ok}>{situacaoServidor}</strong></div>
+      <div class="kv"><span>Versão da API</span><strong>{status?.servidor.versao || '—'}</strong></div>
+      <div class="acoes"><button class="btn" onclick={() => (editandoServidor = true)}>Alterar</button><button class="btn" onclick={carregar}>Testar conexão</button></div>
+    {/if}
+    {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
+  </section>
+</div>
+
+<style>
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .form { display: flex; flex-direction: column; gap: 14px; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .arquivo { font-size: 13px; color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+  .off { color: var(--erro); }
+</style>

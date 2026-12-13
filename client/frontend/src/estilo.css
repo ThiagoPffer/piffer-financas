@@ -1,0 +1,49 @@
+/* Tokens visuais dos wireframes aprovados (v0.1). */
+:root {
+  --marinho: #0a1f44;
+  --marinho-linha: #23396a;
+  --azul: #1a56b8;
+  --azul-hover: #123f8a;
+  --fundo: #eef1f5;
+  --texto: #0d1b2e;
+  --texto-2: #33415a;
+  --texto-3: #5a6577;
+  --menu-texto: #d5deec;
+  --menu-texto-2: #b9c7de;
+  --borda: #e1e6ed;
+  --borda-campo: #c3ccd8;
+  --linha: #e6eaf0;
+  --ok: #3a8a4f;
+  --erro: #b42318;
+  --alerta: #b54708;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  color: var(--texto);
+  background: var(--fundo);
+}
+* { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; }
+a { color: var(--azul); }
+a:hover { color: var(--azul-hover); }
+h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color: var(--marinho); }
+
+.card { background: #fff; border: 1px solid var(--borda); box-shadow: 0 1px 3px rgba(10,31,68,.07); border-radius: 4px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.k { font-size: 13px; font-weight: 500; color: var(--texto-3); }
+.kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
+.kv span:first-child { color: var(--texto-3); }
+.kv strong { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.nota { font-size: 12px; color: var(--texto-3); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 20px; border-radius: 2px; border: 1px solid var(--borda-campo); background: #fff; color: var(--texto); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--azul); color: var(--azul); }
+.btn.primario { background: var(--azul); border-color: var(--azul); color: #fff; }
+.btn.primario:hover:not(:disabled) { background: var(--azul-hover); color: #fff; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.link { border: 0; background: none; color: var(--azul); padding: 0; min-height: 0; }
+
+.lbl { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--texto-2); }
+.inp { width: 100%; height: 46px; border: 0; border-bottom: 1.5px solid var(--borda-campo); border-radius: 0; padding: 0 2px; font: inherit; font-size: 16px; background: transparent; color: var(--texto); }
+.inp:focus { outline: none; border-bottom-color: var(--azul); }
+.inp:disabled { color: var(--texto-3); }
+.erro { color: var(--erro); font-size: 13px; }
+.sucesso { color: var(--ok); font-size: 13px; }
+:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
