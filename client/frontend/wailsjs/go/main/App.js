@@ -14,6 +14,10 @@ export function EscolherCertificado() {
   return window['go']['main']['App']['EscolherCertificado']();
 }
 
+export function ExportarFluxoAnual(arg1) {
+  return window['go']['main']['App']['ExportarFluxoAnual'](arg1);
+}
+
 export function ImportarCertificado(arg1, arg2) {
   return window['go']['main']['App']['ImportarCertificado'](arg1, arg2);
 }

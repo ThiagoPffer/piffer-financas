@@ -44,6 +44,13 @@ Valores sempre em centavos inteiros, na moeda da conta. Datas `AAAA-MM-DD`.
 
 Totais como na planilha: líquido = corrente + investimento em BRL; não-líquido à parte; dólar à parte (convertido pela PTAX só para exibição); contas com `soma_total=false` ficam fora.
 
+### Lançamentos e fluxo
+
+- `POST /api/lancamentos`, `GET/PUT/DELETE /api/lancamentos/{id}` — `{"descricao","valor","data","competencia","conta_id"}`; valor positivo = entrada, negativo = saída; competência (`AAAA-MM`) padrão = mês da data.
+- `GET /api/fluxo/{ano}/{mes}`: lançamentos, entradas, saídas, TOTAL, ACUMULADO NO ANO e bloco VA/VR (GASTOS, TOTAL, SALDO acumulado).
+- `GET /api/fluxo/{ano}`: grade da planilha (linha por descrição × 12 meses); `GET /api/fluxo/{ano}/xlsx` exporta.
+- Lançamentos em conta de benefício ficam fora do TOTAL do mês.
+
 ### Docker
 
 ```bash

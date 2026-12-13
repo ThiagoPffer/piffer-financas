@@ -180,6 +180,30 @@ func classify(err error) error {
 	}
 }
 
+// Download faz GET autenticado e devolve o corpo bruto (ex.: .xlsx).
+func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base.String()+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if t := c.Token(); t != "" {
+		req.Header.Set("Authorization", "Bearer "+t)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, classify(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		apiErr := &Error{Status: res.StatusCode}
+		if json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(apiErr) != nil || apiErr.Code == "" {
+			apiErr.Code, apiErr.Message = "http_"+fmt.Sprint(res.StatusCode), res.Status
+		}
+		return nil, apiErr
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 50<<20))
+}
+
 // Health é a resposta de /api/health mais a latência medida.
 type Health struct {
 	Status    string `json:"status"`

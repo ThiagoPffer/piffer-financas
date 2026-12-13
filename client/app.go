@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -350,4 +351,29 @@ func (a *App) Requisicao(method, path, body string) (string, error) {
 		return c.Do(context.Background(), method, path, in, &out)
 	})
 	return string(out), err
+}
+
+// ExportarFluxoAnual baixa a grade do ano em .xlsx e pede onde salvar.
+// Devolve o caminho salvo, ou vazio se o usuário cancelar.
+func (a *App) ExportarFluxoAnual(ano int) (string, error) {
+	var data []byte
+	err := a.authed(func(c *apiclient.Client) (err error) {
+		data, err = c.Download(context.Background(), fmt.Sprintf("/api/fluxo/%d/xlsx", ano))
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Exportar fluxo anual",
+		DefaultFilename: fmt.Sprintf("fluxo-%d.xlsx", ano),
+		Filters:         []runtime.FileFilter{{DisplayName: "Planilha Excel (*.xlsx)", Pattern: "*.xlsx"}},
+	})
+	if err != nil || path == "" {
+		return "", toFront(err)
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".xlsx") {
+		path += ".xlsx"
+	}
+	return path, toFront(os.WriteFile(path, data, 0o644))
 }

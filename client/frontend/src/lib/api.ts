@@ -44,5 +44,6 @@ export const api = {
     const txt = await Go.Requisicao(method, path, body === undefined ? '' : JSON.stringify(body))
     return (txt ? JSON.parse(txt) : undefined) as T
   },
+  exportarFluxoAnual: (ano: number) => Go.ExportarFluxoAnual(ano),
   aoExpirarSessao: (fn: () => void) => EventsOn('sessao:expirada', fn),
 }

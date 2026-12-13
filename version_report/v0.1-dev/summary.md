@@ -30,6 +30,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 - Cadastro de contas; histórico de saldos; total líquido e não-líquido; conversão de conta em dólar (cotação PTAX/BCB).
 
 ### FIN-0005 — Lançamentos e visão mensal
+- implementada (FIN-0005)
 - CRUD de lançamentos; visão mensal no formato da planilha com TOTAL e ACUMULADO NO ANO.
 
 ### FIN-0006 — Cartões, faturas e parcelamento
