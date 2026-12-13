@@ -2,25 +2,37 @@
   import Grafico from '../componentes/Grafico.svelte'
   import { api, erroApi } from '../lib/api'
   import type { Patrimonio } from '../lib/contas'
+  import type { Mes } from '../lib/fluxo'
+  import type { Tela } from '../lib/telas'
   import { fmtMoeda, fmtPct, fmtCotacao } from '../lib/dinheiro'
   import { diasDesde, fmtMesCurto, nomeMes } from '../lib/formato'
 
-  let { login, onregistrar, recarregar = 0 }: { login: string; onregistrar: () => void; recarregar?: number } = $props()
+  let { login, onregistrar, onlancar, onabrir, recarregar = 0 }: {
+    login: string
+    onregistrar: () => void
+    onlancar: () => void
+    onabrir: (t: Tela) => void
+    recarregar?: number
+  } = $props()
 
   /** A partir de quantos dias sem registro o aviso aparece. */
   const DIAS_AVISO = 7
 
   let p = $state<Patrimonio | null>(null)
+  let fluxo = $state<Mes | null>(null)
   let erro = $state('')
+  const hoje = new Date()
 
   $effect(() => {
     recarregar
     api.req<Patrimonio>('GET', '/api/patrimonio')
       .then((r) => { p = r; erro = '' })
       .catch((e) => (erro = erroApi(e).message))
+    api.req<Mes>('GET', `/api/fluxo/${hoje.getFullYear()}/${hoje.getMonth() + 1}`)
+      .then((r) => (fluxo = r))
+      .catch((e) => (erro = erroApi(e).message))
   })
 
-  const hoje = new Date()
   const saudacao = $derived(`Olá, ${login} · ${nomeMes(hoje.getMonth())} de ${hoje.getFullYear()}`)
   const varMes = $derived(p && p.mes_anterior.liquido ? (p.atual.liquido - p.mes_anterior.liquido) / Math.abs(p.mes_anterior.liquido) : null)
   const dias = $derived(p?.atual.ultimo_registro ? diasDesde(p.atual.ultimo_registro) : null)
@@ -37,6 +49,7 @@
     </div>
     <div class="acoes">
       <button class="btn claro" onclick={onregistrar}>Registrar saldos</button>
+      <button class="btn primario" onclick={onlancar}>+ Novo lançamento</button>
     </div>
   </div>
   <div class="numeros">
@@ -48,6 +61,8 @@
         {#if p.usd_em_brl !== null && p.cotacao_usd}<div class="mini">≈ {fmtMoeda(p.usd_em_brl)} · PTAX {fmtCotacao(p.cotacao_usd.valor_e4)}</div>{:else}<div class="mini">sem cotação disponível</div>{/if}
       </div>
     {/if}
+    <div><div class="rot">Resultado do mês</div><div class="val">{fluxo ? fmtMoeda(fluxo.resumo.total) : '—'}</div></div>
+    <div><div class="rot">Acumulado no ano</div><div class="val">{fluxo ? fmtMoeda(fluxo.resumo.acumulado_ano) : '—'}</div></div>
   </div>
 </section>
 
@@ -66,7 +81,8 @@
 {/if}
 
 {#if p}
-  <div class="card">
+  <div class="linha-cards">
+  <div class="card grafico">
     <div class="topo"><div class="k">Patrimônio · 12 meses</div><span class="legenda"><i class="l1"></i> Líquido <i class="l2"></i> Não-líquido</span></div>
     <Grafico rotulo="Patrimônio líquido e não-líquido no fim de cada mês, últimos 12 meses"
       rotulos={p.serie.map((s) => fmtMesCurto(s.mes))}
@@ -74,6 +90,20 @@
         { nome: 'Líquido', cor: '#1a56b8', valores: p.serie.map((s) => s.liquido) },
         { nome: 'Não-líquido', cor: '#8fa3c4', tracejado: true, valores: p.serie.map((s) => s.nao_liquido) },
       ]} />
+  </div>
+  {#if fluxo}
+    <div class="card lateral">
+      <div class="topo"><div class="k">Fluxo de {nomeMes(hoje.getMonth())}</div><button class="btn link" onclick={() => onabrir('fluxo')}>Abrir fluxo</button></div>
+      <div class="row"><span>Entradas</span><strong>{fmtMoeda(fluxo.resumo.entradas)}</strong></div>
+      <div class="row"><span>Saídas</span><strong>{fmtMoeda(fluxo.resumo.saidas)}</strong></div>
+      <div class="row total"><span>TOTAL</span><strong>{fmtMoeda(fluxo.resumo.total)}</strong></div>
+      {#if fluxo.beneficio.lancamentos.length || fluxo.beneficio.saldo}
+        <div class="k sub">VA/VR</div>
+        <div class="row"><span>Gastos no mês</span><strong>{fmtMoeda(fluxo.beneficio.gastos)}</strong></div>
+        <div class="row total"><span>Saldo</span><strong>{fmtMoeda(fluxo.beneficio.saldo)}</strong></div>
+      {/if}
+    </div>
+  {/if}
   </div>
 {/if}
 
@@ -94,6 +124,13 @@
   .aviso strong { font-weight: 500; }
   .aviso .btn.link { margin-left: auto; font-size: 14px; }
   .ponto { width: 8px; height: 8px; border-radius: 50%; background: #c98a1b; }
+  .linha-cards { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .grafico { flex: 2 1 420px; }
+  .lateral { flex: 1 1 260px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--linha); }
+  .row strong { font-weight: 500; }
+  .row.total { border-bottom: 0; font-weight: 600; }
+  .k.sub { margin-top: 8px; }
   .topo { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .legenda { font-size: 12px; color: var(--texto-3); display: flex; align-items: center; gap: 6px; }
   .legenda i { display: inline-block; width: 16px; height: 0; border-top: 2px solid #1a56b8; }

@@ -9,6 +9,9 @@
   import Inicio from './telas/Inicio.svelte'
   import Contas from './telas/Contas.svelte'
   import RegistrarSaldos from './telas/RegistrarSaldos.svelte'
+  import Fluxo from './telas/Fluxo.svelte'
+  import LancamentoModal from './telas/Lancamento.svelte'
+  import type { Lancamento } from './lib/fluxo'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
 
@@ -19,6 +22,8 @@
   let registrando = $state(false)
   // Incrementado quando dados mudam fora da tela aberta (ex.: modal de saldos).
   let recarregar = $state(0)
+  let lancando = $state<{ competencia?: string; lancamento?: Lancamento } | null>(null)
+  const lancar = (competencia?: string, lancamento?: Lancamento) => (lancando = { competencia, lancamento })
 
   async function iniciar() {
     try {
@@ -81,14 +86,19 @@
       {#if tela === 'config'}
         <Configuracoes {me} onsair={sair} />
       {:else if tela === 'painel'}
-        <Inicio login={me.login} onregistrar={() => (registrando = true)} {recarregar} />
+        <Inicio login={me.login} onregistrar={() => (registrando = true)} onlancar={() => lancar()} onabrir={abrir} {recarregar} />
       {:else if tela === 'contas'}
         <Contas onregistrar={() => (registrando = true)} onabrir={abrir} {recarregar} />
+      {:else if tela === 'fluxo'}
+        <Fluxo onlancar={lancar} {recarregar} />
       {:else}
         <EmBreve {tela} />
       {/if}
     </main>
   </div>
+  {#if lancando}
+    <LancamentoModal lancamento={lancando.lancamento} competenciaPadrao={lancando.competencia} onfechar={() => (lancando = null)} onsalvo={() => { lancando = null; recarregar++ }} />
+  {/if}
   {#if registrando}
     <RegistrarSaldos onfechar={() => (registrando = false)} onsalvo={() => { registrando = false; recarregar++ }} />
   {/if}
