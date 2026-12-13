@@ -13,12 +13,20 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/config"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/httpapi"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "set-password" {
+		if err := setPassword(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "erro:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	healthcheck := flag.Bool("healthcheck", false, "consulta /api/health local e sai com 0 se ok (usado pelo HEALTHCHECK do Docker)")
 	flag.Parse()
 	if *healthcheck {
@@ -56,7 +64,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           (&httpapi.Server{DB: conn, Log: log}).Handler(),
+		Handler:           (&httpapi.Server{DB: conn, Log: log, Auth: auth.New(conn)}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

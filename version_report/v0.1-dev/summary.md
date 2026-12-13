@@ -18,6 +18,7 @@ Sistema de finanças pessoais que substitui a planilha atual (abas "Saldos" e "F
 - Projeto Go (API REST JSON), SQLite, migrations, Dockerfile.
 
 ### FIN-0002 — Autenticação da API
+- implementada (FIN-0002)
 - Login de usuário único, token de sessão, limite de tentativas.
 
 ### FIN-0003 — Cliente Windows
