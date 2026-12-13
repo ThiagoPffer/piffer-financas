@@ -32,6 +32,18 @@ docker compose run --rm api set-password -login thiago            # no container
 - `POST /api/auth/senha` `{"senha_atual","senha_nova"}`: troca a senha e encerra as outras sessões.
 - Sessão expira após 7 dias sem uso. Senha errada → 401 com `tentativas_restantes`; 5 falhas seguidas em 15 min bloqueiam por 15 min (429 com `Retry-After` e `bloqueado_ate`).
 
+### Contas e saldos
+
+Valores sempre em centavos inteiros, na moeda da conta. Datas `AAAA-MM-DD`.
+
+- `GET/POST /api/contas`, `GET/PATCH/DELETE /api/contas/{id}` (excluir só sem histórico; senão `PATCH {"arquivada":true}`)
+- `GET /api/contas/{id}/saldos?limit&offset`, `GET /api/contas/{id}/serie?meses=N` (0 = desde o primeiro registro)
+- `POST /api/saldos` `{"data","saldos":[{"conta_id","valor"}]}` (substitui o registro do mesmo dia), `PATCH/DELETE /api/saldos/{id}`
+- `GET /api/patrimonio`: totais atuais, do fim do mês anterior e série de 12 meses
+- `GET /api/cotacoes/usd`: PTAX de venda do BCB (cache diário; usa a última disponível em fim de semana/feriado)
+
+Totais como na planilha: líquido = corrente + investimento em BRL; não-líquido à parte; dólar à parte (convertido pela PTAX só para exibição); contas com `soma_total=false` ficam fora.
+
 ### Docker
 
 ```bash

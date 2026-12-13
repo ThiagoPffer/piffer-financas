@@ -47,3 +47,23 @@ h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color
 .erro { color: var(--erro); font-size: 13px; }
 .sucesso { color: var(--ok); font-size: 13px; }
 :focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
+
+/* Tabelas */
+.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.t th, .t td { padding: 10px 12px; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: middle; }
+.t thead th { font-size: 12px; color: var(--texto-3); font-weight: 600; background: #f6f8fb; }
+.t tbody th { font-weight: 500; }
+.t tfoot td, .t tfoot th { border-bottom: 0; font-weight: 700; }
+.t .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pos { color: var(--ok); }
+.neg { color: var(--erro); }
+.btn.pequeno { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.cabecalho { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.cabecalho .sub { font-size: 14px; color: var(--texto-3); margin-top: 4px; }
+.cabecalho .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--borda-campo); border-radius: 2px; overflow: hidden; font-size: 13px; }
+.seg button { padding: 8px 12px; border: 0; border-right: 1px solid #dde3eb; background: #fff; font: inherit; cursor: pointer; color: var(--texto); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed='true'] { background: #e3ecfa; font-weight: 600; }
+select.inp { appearance: auto; }
+.t.fixa { table-layout: fixed; }

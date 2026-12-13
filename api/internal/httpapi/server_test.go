@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
 )
 
@@ -29,7 +31,9 @@ func newTestServer(t *testing.T) *httptest.Server {
 	if err := a.SetPassword(context.Background(), "thiago", "senha-forte-123"); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{DB: conn, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: a}
+	cot := cotacao.New(conn)
+	cot.BaseURL = "http://127.0.0.1:1" // sem rede nos testes
+	s := &Server{DB: conn, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: a, Contas: contas.New(conn), Cotacao: cot}
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return ts

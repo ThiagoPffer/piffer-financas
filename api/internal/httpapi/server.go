@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 )
 
 // Version é preenchida no build (-ldflags "-X .../httpapi.Version=...").
@@ -16,9 +18,11 @@ var Version = "dev"
 
 // Server agrupa as dependências dos handlers.
 type Server struct {
-	DB   *sql.DB
-	Log  *slog.Logger
-	Auth *auth.Service
+	DB      *sql.DB
+	Log     *slog.Logger
+	Auth    *auth.Service
+	Contas  *contas.Store
+	Cotacao *cotacao.Service
 }
 
 // Handler monta o roteador com os middlewares padrão.
@@ -32,6 +36,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/auth/logout-all", s.requireAuth(http.HandlerFunc(s.logoutAll)))
 	mux.Handle("POST /api/auth/senha", s.requireAuth(http.HandlerFunc(s.changePassword)))
 	mux.Handle("GET /api/auth/me", s.requireAuth(http.HandlerFunc(s.me)))
+	s.rotasContas(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})

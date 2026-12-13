@@ -15,6 +15,8 @@ import (
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/config"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/httpapi"
 )
@@ -63,8 +65,11 @@ func run() error {
 	log.Info("migrations", "aplicadas", applied)
 
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           (&httpapi.Server{DB: conn, Log: log, Auth: auth.New(conn)}).Handler(),
+		Addr: cfg.Addr,
+		Handler: (&httpapi.Server{
+			DB: conn, Log: log, Auth: auth.New(conn),
+			Contas: contas.New(conn), Cotacao: cotacao.New(conn),
+		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
