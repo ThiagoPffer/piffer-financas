@@ -5,6 +5,8 @@ import {main} from '../models';
 
 export function AlterarSenha(arg1:string,arg2:string):Promise<void>;
 
+export function BaixarBackup():Promise<string>;
+
 export function Entrar(arg1:string,arg2:string,arg3:boolean):Promise<apiclient.Me>;
 
 export function EscolherCertificado():Promise<string>;

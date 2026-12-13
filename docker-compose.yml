@@ -1,4 +1,5 @@
-# Porta da API não é publicada no host: o acesso será só via nginx (FIN-0009).
+# API na VPS. A porta só é publicada em 127.0.0.1: o acesso externo passa pelo
+# nginx global, que valida o certificado do dispositivo (mTLS). Ver deploy/README.md.
 services:
   api:
     build:
@@ -8,10 +9,16 @@ services:
     restart: unless-stopped
     environment:
       FIN_LOG_LEVEL: info
+      FIN_EXIGIR_MTLS: "true"
+      FIN_BACKUP_HORA: "03:00"
+      FIN_BACKUP_MANTER: "14"
     volumes:
       - fin-data:/data
-    expose:
-      - "8080"
+      # ca.crt e crl.pem são lidos pelo nginx do host; backups são copiados para fora pelo cron do host.
+      - ./pki:/pki
+      - ./backup:/backup
+    ports:
+      - "127.0.0.1:${FIN_PORTA:-8081}:8080"
 
 volumes:
   fin-data:

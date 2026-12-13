@@ -8,6 +8,9 @@
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
   let status = $state<Status | null>(null)
+  interface Backup { ativo: boolean; ultimo: { inicio: string; ok: boolean; bytes: number; erro?: string } | null; arquivos: string[] }
+  let backup = $state<Backup | null>(null)
+  let msgBackup = $state<{ ok: boolean; texto: string } | null>(null)
   let carregando = $state(true)
 
   // Servidor e dispositivo
@@ -41,8 +44,35 @@
     }
   }
 
+  async function carregarBackup() {
+    if (!me) return
+    try {
+      backup = await api.req<Backup>('GET', '/api/backup')
+    } catch (e) {
+      msgBackup = { ok: false, texto: erroApi(e).message }
+    }
+  }
+
+  async function baixarBackup() {
+    msgBackup = null
+    try {
+      const p = await api.baixarBackup()
+      if (p) msgBackup = { ok: true, texto: `Cópia salva em ${p}` }
+    } catch (e) {
+      msgBackup = { ok: false, texto: erroApi(e).message }
+    }
+  }
+
+  const situacaoBackup = $derived.by(() => {
+    if (!backup) return '—'
+    if (!backup.ativo) return 'desativado no servidor'
+    if (!backup.ultimo) return 'ainda não rodou'
+    return `${fmtDataHora(backup.ultimo.inicio)} · ${backup.ultimo.ok ? 'ok' : 'falhou'}`
+  })
+
   async function carregar() {
     carregarCotacao()
+    carregarBackup()
     carregando = true
     try {
       status = await api.status()
@@ -189,9 +219,14 @@
       <div class="kv"><span>Endereço</span><strong>{status?.api_url || '—'}</strong></div>
       <div class="kv"><span>Situação</span><strong class:off={status && !status.servidor.ok}>{situacaoServidor}</strong></div>
       <div class="kv"><span>Versão da API</span><strong>{status?.servidor.versao || '—'}</strong></div>
-      <div class="acoes"><button class="btn" onclick={() => (editandoServidor = true)}>Alterar</button><button class="btn" onclick={carregar}>Testar conexão</button></div>
+      {#if me}
+        <div class="kv"><span>Último backup</span><strong class:off={backup?.ultimo && !backup.ultimo.ok}>{situacaoBackup}</strong></div>
+        {#if backup?.ultimo && !backup.ultimo.ok && backup.ultimo.erro}<div class="erro">{backup.ultimo.erro}</div>{/if}
+      {/if}
+      <div class="acoes"><button class="btn" onclick={() => (editandoServidor = true)}>Alterar</button><button class="btn" onclick={carregar}>Testar conexão</button>{#if me && backup?.arquivos.length}<button class="btn" onclick={baixarBackup}>Baixar cópia do banco</button>{/if}</div>
     {/if}
     {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
+    {#if msgBackup}<div class={msgBackup.ok ? 'sucesso' : 'erro'} role="status">{msgBackup.texto}</div>{/if}
   </section>
 
   {#if me}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/auth"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/backup"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
@@ -25,6 +26,10 @@ type Server struct {
 	Contas  *contas.Store
 	Cotacao *cotacao.Service
 	Fluxo   *fluxo.Store
+	// Backup pode ser nil (sem backup configurado).
+	Backup *backup.Servico
+	// ExigirMTLS: só aceita requisições com certificado validado pelo nginx.
+	ExigirMTLS bool
 }
 
 // Handler monta o roteador com os middlewares padrão.
@@ -43,10 +48,11 @@ func (s *Server) Handler() http.Handler {
 	s.rotasCartoes(mux)
 	s.rotasRecorrencias(mux)
 	s.rotasImportacao(mux)
+	s.rotasBackup(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})
-	return s.recoverer(s.logRequests(mux))
+	return s.recoverer(s.logRequests(s.dispositivo(mux)))
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

@@ -47,5 +47,6 @@ export const api = {
   },
   exportarFluxoAnual: (ano: number) => Go.ExportarFluxoAnual(ano),
   escolherPlanilha: () => Go.EscolherPlanilha(),
+  baixarBackup: () => Go.BaixarBackup(),
   aoExpirarSessao: (fn: () => void) => EventsOn('sessao:expirada', fn),
 }

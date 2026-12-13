@@ -73,13 +73,18 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 - Linhas "Fatura X" que apontam para o TOTAL do detalhamento viram a linha calculada do cartão; itens "Descrição n/N" viram compras parceladas; descrições presentes nos últimos 3+ meses seguidos são sugeridas como recorrência.
 - Corpo de até 16 MB (no nginx, `client_max_body_size` precisa comportar isso).
 
-### Docker
+### Backup e certificados
+
+- `GET /api/backup`: último backup e cópias guardadas; `POST /api/backup` roda agora; `GET /api/backup/arquivo[?nome=]` baixa uma cópia (padrão: a mais recente).
+- `api pki init|emitir|listar|revogar|crl`: CA dos dispositivos, `.p12` por dispositivo e CRL para o nginx. A API também recusa seriais revogados (cabeçalho `X-Client-Serial` do nginx).
+
+### Docker e deploy
 
 ```bash
 docker compose up -d --build
 ```
 
-A porta não é publicada no host; o acesso externo passa pelo nginx (FIN-0009).
+A porta só é publicada em `127.0.0.1:8081`; o acesso externo passa pelo nginx com mTLS. Passo a passo da VPS (nginx, certificados, backup off-site, restauração): [deploy/README.md](deploy/README.md).
 
 ## Cliente Windows (`client/`)
 

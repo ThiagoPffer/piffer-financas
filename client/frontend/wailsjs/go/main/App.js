@@ -6,6 +6,10 @@ export function AlterarSenha(arg1, arg2) {
   return window['go']['main']['App']['AlterarSenha'](arg1, arg2);
 }
 
+export function BaixarBackup() {
+  return window['go']['main']['App']['BaixarBackup']();
+}
+
 export function Entrar(arg1, arg2, arg3) {
   return window['go']['main']['App']['Entrar'](arg1, arg2, arg3);
 }
