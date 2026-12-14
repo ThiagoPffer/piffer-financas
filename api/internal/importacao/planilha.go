@@ -31,9 +31,16 @@ type Planilha struct {
 
 // ContaPlanilha vem da aba Saldos.
 type ContaPlanilha struct {
-	Nome  string
-	Grupo string // liquido, nao_liquido, dolar
-	Saldo int64  // centavos
+	Nome      string
+	Grupo     string // liquido, nao_liquido, dolar
+	Saldo     int64  // centavos
+	Historico []SaldoPlanilha
+}
+
+// SaldoPlanilha é um registro "dd/mm/aaaa: R$ x" abaixo do saldo atual.
+type SaldoPlanilha struct {
+	Data  string // AAAA-MM-DD
+	Valor int64
 }
 
 // Item é uma linha com descrição e valor.
@@ -68,6 +75,7 @@ var (
 	reDataDesc = regexp.MustCompile(`^\((\d{1,2})/(\d{1,2})\)\s*(.+)$`)
 	reRef      = regexp.MustCompile(`^=?\$?([A-Z]{1,3})\$?(\d+)$`)
 	reCelula   = regexp.MustCompile(`\$?[A-Z]{1,3}\$?\d+`)
+	reHist     = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})/(\d{4})\s*:\s*(?:R\$|US\$|\$)?\s*(-?[\d.]*\d(?:,\d+)?)$`)
 	meses      = map[string]int{"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
 		"julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
 )
@@ -139,9 +147,18 @@ func (p *Planilha) lerSaldos(f *excelize.File, aba string) error {
 	if err != nil {
 		return err
 	}
+	// coluna → índice em p.Contas do grupo atual, para ligar o histórico
+	atual := map[int]int{}
 	for i, row := range rows {
 		if len(row) == 0 {
 			continue
+		}
+		for c, txt := range row {
+			if j, ok := atual[c]; ok {
+				if h, ok := historico(txt); ok {
+					p.Contas[j].Historico = append(p.Contas[j].Historico, h)
+				}
+			}
 		}
 		a := chave(row[0])
 		grupo := ""
@@ -156,6 +173,7 @@ func (p *Planilha) lerSaldos(f *excelize.File, aba string) error {
 		if grupo == "" {
 			continue
 		}
+		atual = map[int]int{}
 		var valores []string
 		if i+1 < len(rows) {
 			valores = rows[i+1]
@@ -169,6 +187,7 @@ func (p *Planilha) lerSaldos(f *excelize.File, aba string) error {
 			if c < len(valores) {
 				v, _ = centavos(valores[c])
 			}
+			atual[c] = len(p.Contas)
 			p.Contas = append(p.Contas, ContaPlanilha{Nome: nome, Grupo: grupo, Saldo: v})
 		}
 	}
@@ -196,7 +215,9 @@ func (p *Planilha) lerFluxo(f *excelize.File, aba string, ano int) error {
 			largura = len(r)
 		}
 	}
-	for c := 0; c < largura; c += 2 {
+	// O nome do mês marca a coluna das descrições; o valor fica na coluna seguinte.
+	// Os anos variam (2 colunas por mês, ou 3 com uma coluna de marcação antes).
+	for c := 0; c < largura; c++ {
 		mes, ok := meses[chave(cel(rows, 0, c))]
 		if !ok {
 			continue
@@ -220,10 +241,14 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 		mov
 		fat
 		posTotal
+		ignorado
 	)
-	estado := nenhum
+	// Sem título de bloco (anos antigos), as linhas logo abaixo do mês são movimentações.
+	estado := mov
 	// Linha (1-based) do TOTAL de cada bloco de fatura → índice em m.Faturas.
 	totalFatura := map[int]int{}
+	// Linha (1-based) de cada item de detalhamento → índice em m.Faturas (referência errada na planilha).
+	itemFatura := map[int]int{}
 	type pendente struct {
 		item Item
 		ref  int // linha referenciada pela fórmula (0 se não for referência simples)
@@ -239,6 +264,9 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 			continue
 		case strings.HasPrefix(k, "movimentac"):
 			estado = mov
+			continue
+		case strings.HasPrefix(k, "plano orcament"):
+			estado = ignorado // planejamento, não é lançamento
 			continue
 		case strings.Contains(k, "detalhamento"):
 			estado = fat
@@ -295,7 +323,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 			}
 			movs = append(movs, pendente{it, ref})
 		case posTotal:
-			if k == "acumulado no ano" {
+			if strings.HasPrefix(k, "acumulado") {
 				continue // totalizador esperado, não precisa de aviso
 			}
 			if v, ok := centavos(raw); ok && v != 0 {
@@ -311,10 +339,17 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 			if it, ok := item(rotulo, raw, ano, mes); ok {
 				fa.Itens = append(fa.Itens, it)
 			}
+			itemFatura[r+1] = len(m.Faturas) - 1
 		}
 	}
 	for _, x := range movs {
-		if i, ok := totalFatura[x.ref]; ok && x.ref > 0 {
+		i, ok := totalFatura[x.ref]
+		if j, noItem := itemFatura[x.ref]; !ok && noItem && x.ref > 0 {
+			i, ok = j, true
+			p.Avisos = append(p.Avisos, fmt.Sprintf("%s, %s: a linha aponta para um item do detalhamento, não para o TOTAL; o sistema usa o total da fatura (%s, a planilha usava %s)",
+				m.Competencia, x.item.Descricao, fmtCent(m.Faturas[j].Total), fmtCent(x.item.Valor)))
+		}
+		if ok && x.ref > 0 {
 			fa := &m.Faturas[i]
 			fa.Linha = x.item.Descricao
 			fa.LinhaValor = x.item.Valor
@@ -407,4 +442,24 @@ func (p *Planilha) ignorar(rotulo string) {
 		}
 	}
 	p.Ignoradas = append(p.Ignoradas, r)
+}
+
+// historico lê "dd/mm/aaaa: R$ 1.234,56" (ou "$172,10" nas contas em dólar).
+func historico(txt string) (SaldoPlanilha, bool) {
+	x := reHist.FindStringSubmatch(strings.TrimSpace(txt))
+	if x == nil {
+		return SaldoPlanilha{}, false
+	}
+	d, _ := strconv.Atoi(x[1])
+	m, _ := strconv.Atoi(x[2])
+	data := fmt.Sprintf("%s-%02d-%02d", x[3], m, d)
+	if _, err := time.Parse(time.DateOnly, data); err != nil {
+		return SaldoPlanilha{}, false
+	}
+	num := strings.ReplaceAll(strings.ReplaceAll(x[4], ".", ""), ",", ".")
+	v, ok := centavos(num)
+	if !ok {
+		return SaldoPlanilha{}, false
+	}
+	return SaldoPlanilha{Data: data, Valor: v}, true
 }

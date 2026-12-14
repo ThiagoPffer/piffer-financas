@@ -4,6 +4,7 @@ export interface PropConta {
   moeda: 'BRL' | 'USD'
   saldo: number
   conta_id: number | null
+  historico?: number
 }
 
 export interface PropCartao {
