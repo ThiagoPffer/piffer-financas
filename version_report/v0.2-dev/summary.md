@@ -18,6 +18,7 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 
 ### FIN-0012 — Sincronização com o Google Sheets
 - Leitura periódica da planilha "Finanças (cloud)" pela API, usando o leitor da FIN-0011; escrita no Sheets numa etapa seguinte.
+- implementada (FIN-0012)
 
 ### FIN-0013 — Implantação e validação em uso real
 - Subir na VPS seguindo `deploy/README.md`; emitir certificado do PC Windows.

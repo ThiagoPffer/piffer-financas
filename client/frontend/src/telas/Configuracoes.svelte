@@ -5,6 +5,7 @@
   import { fmtCotacao } from '../lib/dinheiro'
   import type { Cotacao } from '../lib/contas'
   import { salvarTema, temaSalvo, type Tema } from '../lib/tema'
+  import SincronizacaoSheets from '../componentes/SincronizacaoSheets.svelte'
 
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
@@ -234,6 +235,8 @@
     {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
     {#if msgBackup}<div class={msgBackup.ok ? 'sucesso' : 'erro'} role="status">{msgBackup.texto}</div>{/if}
   </section>
+
+  {#if me}<SincronizacaoSheets />{/if}
 
   <section class="card">
     <div class="k">Aparência</div>

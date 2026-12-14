@@ -27,6 +27,11 @@ type Config struct {
 	// ExigirMTLS recusa requisições sem o certificado validado pelo nginx
 	// (cabeçalho X-Client-Verify: SUCCESS), exceto /api/health.
 	ExigirMTLS bool
+	// GoogleCredenciais é o JSON da conta de serviço do Google (sincronização com o Sheets);
+	// vazio desativa a sincronização.
+	GoogleCredenciais string
+	// SheetsIntervalo é de quanto em quanto tempo a planilha é verificada.
+	SheetsIntervalo time.Duration
 }
 
 // Load lê as variáveis FIN_* (ver README), aplicando padrões.
@@ -45,6 +50,10 @@ func Load() (Config, error) {
 	c.BackupHora, c.BackupMinuto = h.Hour(), h.Minute()
 	if c.BackupManter, err = strconv.Atoi(env("FIN_BACKUP_MANTER", "14")); err != nil || c.BackupManter < 1 {
 		return c, fmt.Errorf("FIN_BACKUP_MANTER inválido: deve ser inteiro >= 1")
+	}
+	c.GoogleCredenciais = os.Getenv("FIN_GOOGLE_CREDENCIAIS")
+	if c.SheetsIntervalo, err = time.ParseDuration(env("FIN_SHEETS_INTERVALO", "15m")); err != nil || c.SheetsIntervalo < time.Minute {
+		return c, fmt.Errorf("FIN_SHEETS_INTERVALO inválido (ex.: 15m, mínimo 1m)")
 	}
 	if c.ExigirMTLS, err = strconv.ParseBool(env("FIN_EXIGIR_MTLS", "false")); err != nil {
 		return c, fmt.Errorf("FIN_EXIGIR_MTLS inválido: %w", err)

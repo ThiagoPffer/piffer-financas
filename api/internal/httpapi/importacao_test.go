@@ -48,4 +48,29 @@ func TestImportacaoHTTP(t *testing.T) {
 	if res := do(t, "POST", ts.URL+"/api/importacao", tok, fmt.Sprintf(`{"arquivo":%q}`, arq)); res.StatusCode != 409 {
 		t.Fatalf("reimportar: %d", res.StatusCode)
 	}
+
+	// Sincronização: as escolhas do assistente ficam salvas; sem credenciais, não executa.
+	res = do(t, "GET", ts.URL+"/api/sincronizacao", tok, "")
+	var st struct {
+		Disponivel bool
+		Config     struct {
+			PlanilhaID string `json:"planilha_id"`
+			Salvas     bool   `json:"escolhas_salvas"`
+		}
+	}
+	json.NewDecoder(res.Body).Decode(&st)
+	if res.StatusCode != 200 || st.Disponivel || !st.Config.Salvas {
+		t.Fatalf("status: %d %+v", res.StatusCode, st)
+	}
+	if res := do(t, "PUT", ts.URL+"/api/sincronizacao", tok, `{"planilha":"xyz","ativa":true}`); res.StatusCode != 400 {
+		t.Fatalf("planilha inválida: %d", res.StatusCode)
+	}
+	res = do(t, "PUT", ts.URL+"/api/sincronizacao", tok, `{"planilha":"https://docs.google.com/spreadsheets/d/1COS7wVk1MTR8mO6e1uMHUmVlx2ywvMgbOBvmT4KbtC4/edit","ativa":true}`)
+	json.NewDecoder(res.Body).Decode(&st.Config)
+	if res.StatusCode != 200 || st.Config.PlanilhaID != "1COS7wVk1MTR8mO6e1uMHUmVlx2ywvMgbOBvmT4KbtC4" {
+		t.Fatalf("configurar: %d %+v", res.StatusCode, st.Config)
+	}
+	if res := do(t, "POST", ts.URL+"/api/sincronizacao/executar", tok, ""); res.StatusCode != 409 {
+		t.Fatalf("executar sem credenciais: %d", res.StatusCode)
+	}
 }

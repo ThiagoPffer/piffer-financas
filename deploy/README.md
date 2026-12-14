@@ -51,7 +51,27 @@ O `.p12` fica em `/srv/piffer-financas/pki/emitidos/`. Leve-o ao dispositivo (pe
   sudo docker compose start api
   ```
 
-## 5. Atualizar
+## 5. Sincronização com o Google Sheets
+
+A API lê a planilha "Finanças (cloud)" a cada `FIN_SHEETS_INTERVALO` (padrão 15 min) e reaplica a importação quando ela muda. Por enquanto, o sistema só lê a planilha e não escreve nada nela.
+
+1. No [Google Cloud Console](https://console.cloud.google.com/), crie um projeto (ou use um existente) e ative a **Google Drive API**.
+2. Em *IAM e administrador > Contas de serviço*, crie uma conta de serviço sem papéis. Depois, em *Chaves > Adicionar chave > JSON*, baixe o arquivo.
+3. Na VPS:
+   ```bash
+   sudo mkdir -p /srv/piffer-financas/segredos
+   sudo mv ~/conta-servico.json /srv/piffer-financas/segredos/google.json
+   sudo chmod 644 /srv/piffer-financas/segredos/google.json   # o container roda como nonroot
+   echo 'FIN_GOOGLE_CREDENCIAIS=/segredos/google.json' | sudo tee -a /srv/piffer-financas/.env
+   VERSION=$(git describe --tags --always) sudo -E docker compose up -d
+   ```
+4. No Google Sheets, compartilhe a planilha com o e-mail da conta de serviço (`...@...iam.gserviceaccount.com`) como **Leitor**.
+5. No cliente, faça a primeira importação pelo assistente. As escolhas feitas ali (cartões, contas, o que não importar) passam a valer em cada sincronização.
+6. Em Configurações > Google Sheets, cole o link da planilha, ligue a sincronização e use "Sincronizar agora" para testar.
+
+A cada mudança na planilha, os lançamentos, compras e recorrências **importados** são substituídos. O que foi lançado à mão no sistema não muda, mas uma edição feita no sistema num lançamento importado se perde na sincronização seguinte.
+
+## 6. Atualizar
 
 ```bash
 cd /srv/piffer-financas && sudo git pull
@@ -69,4 +89,6 @@ As migrations rodam sozinhas ao iniciar.
 | `FIN_BACKUP_HORA` | `03:00` | Horário diário (Brasília). |
 | `FIN_BACKUP_MANTER` | `14` | Quantas cópias guardar. |
 | `FIN_PKI_DIR` | `./pki` (imagem: `/pki`) | CA, CRL e `.p12` emitidos. |
+| `FIN_GOOGLE_CREDENCIAIS` | vazio | JSON da conta de serviço do Google; vazio desativa a sincronização. |
+| `FIN_SHEETS_INTERVALO` | `15m` | De quanto em quanto tempo verificar a planilha (mínimo `1m`). |
 | `FIN_PORTA` (compose) | `8081` | Porta em 127.0.0.1 usada pelo nginx. |
