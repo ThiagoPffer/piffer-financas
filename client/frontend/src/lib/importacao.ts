@@ -57,6 +57,29 @@ export interface Resultado extends Contadores {
   cartoes_criados: number
   meses_conferidos: number
   divergencias: { competencia: string; planilha: number; sistema: number }[]
+  avisos?: string[]
+  historico_id?: number
+}
+
+// Registro do histórico de importações (assistente ou sincronização com o Sheets).
+export interface Historico {
+  id: number
+  criado_em: string
+  origem: 'arquivo' | 'sheets'
+  arquivo: string
+  substituiu: boolean
+  inicio: string
+  fim: string
+  divergencias: number
+  resultado?: Resultado
+}
+
+export const nomeOrigemImportacao = { arquivo: 'Arquivo .xlsx', sheets: 'Google Sheets' } as const
+
+export function fmtDataHora(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return iso
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 export const nomeTipoConta = { corrente: 'Corrente', investimento: 'Investimento', nao_liquido: 'Não-líquido', beneficio: 'Benefício' } as const

@@ -5,11 +5,15 @@
   import { fmtMoeda, fmtNum } from '../lib/dinheiro'
   import { fmtCompetencia } from '../lib/fluxo'
   import { nomeTipoConta, type Analise, type PropDescricao, type Resultado } from '../lib/importacao'
+  import HistoricoImportacoes from '../componentes/HistoricoImportacoes.svelte'
+  import ResultadoImportacao from '../componentes/ResultadoImportacao.svelte'
 
   let { onfluxo }: { onfluxo: (competencia: string) => void } = $props()
 
   const passos = ['Arquivo', 'Contas e cartões', 'Revisar', 'Importar']
   let passo = $state(0)
+  let visao = $state<'nova' | 'historico'>('nova')
+  let historicoID = $state<number | null>(null)
   let planilha = $state<Planilha | null>(null)
   let analise = $state<Analise | null>(null)
   let contas = $state<Conta[]>([])
@@ -120,6 +124,7 @@
     try {
       resultado = await api.req<Resultado>('POST', '/api/importacao', {
         arquivo: planilha.base64,
+        nome_arquivo: planilha.nome,
         data_saldos: analise.data_saldos,
         contas: analise.contas.map((c) => ({ nome: c.nome, tipo: c.tipo, moeda: c.moeda, importar: !!importar[c.nome] })),
         cartoes: analise.cartoes.map((c) => ({
@@ -154,9 +159,17 @@
 
 <div class="cabecalho">
   <div>
-    <h1>Importar planilha</h1>
+    <div class="titulo">
+      <h1>Importar planilha</h1>
+      <div class="seg" role="group" aria-label="Visão">
+        <button aria-pressed={visao === 'nova'} onclick={() => (visao = 'nova')}>Nova importação</button>
+        <button aria-pressed={visao === 'historico'} onclick={() => { historicoID = null; visao = 'historico' }}>Histórico</button>
+      </div>
+    </div>
     <div class="nota">
-      {#if analise && planilha}
+      {#if visao === 'historico'}
+        Importações feitas por aqui e pela sincronização com o Google Sheets, com as divergências de cada uma.
+      {:else if analise && planilha}
         {`${planilha.nome} · abas ${analise.abas.join(', ')}. Nada é gravado até você confirmar.`}
       {:else}
         Lê a aba Saldos e as abas “Fluxo AAAA” do .xlsx exportado. Nada é gravado até você confirmar.
@@ -165,6 +178,9 @@
   </div>
 </div>
 
+{#if visao === 'historico'}
+  <HistoricoImportacoes {onfluxo} inicial={historicoID} />
+{:else}
 <ol class="passos" aria-label="Etapas">
   {#each passos as nome, i}
     <li class:feito={i < passo || (i === 3 && resultado)} class:atual={i === passo && !(i === 3 && resultado)} aria-current={i === passo ? 'step' : undefined}>
@@ -344,35 +360,18 @@
 {:else if resultado && analise}
   <div class="card">
     <div class="k">Importação concluída</div>
-    <ul class="resumo">
-      <li>{`${resultado.saldos} registros de saldo em ${resultado.contas} contas · ${resultado.contas_criadas} contas criadas no cadastro`}</li>
-      <li>{`${resultado.lancamentos} lançamentos e ${resultado.recorrencias} recorrências`}</li>
-      <li>{`${resultado.compras} compras no cartão (${resultado.cartoes_criados} cartões novos)`}</li>
-    </ul>
-    {#if resultado.divergencias.length === 0}
-      <div class="sucesso">{`TOTAL conferido em ${resultado.meses_conferidos} meses: igual à planilha.`}</div>
-    {:else}
-      <div class="aviso">
-        <strong>{`${resultado.divergencias.length} de ${resultado.meses_conferidos} meses com TOTAL diferente da planilha`}</strong>
-        <table class="t">
-          <thead><tr><th scope="col">Mês</th><th scope="col" class="num">Planilha</th><th scope="col" class="num">Sistema</th><th scope="col"></th></tr></thead>
-          <tbody>
-            {#each resultado.divergencias as d (d.competencia)}
-              <tr><th scope="row">{fmtCompetencia(d.competencia)}</th><td class="num">{fmtNum(d.planilha)}</td><td class="num">{fmtNum(d.sistema)}</td>
-                <td><button class="btn link" onclick={() => onfluxo(d.competencia)}>Abrir</button></td></tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
+    <ResultadoImportacao {resultado} {onfluxo} />
     <div class="rodape">
+      {#if resultado.historico_id}<button class="btn" onclick={() => { historicoID = resultado!.historico_id ?? null; visao = 'historico' }}>Ver no histórico</button>{/if}
       <button class="btn" onclick={recomecar}>Importar outra</button>
       <button class="btn primario" onclick={() => onfluxo(analise!.fim)}>Abrir fluxo</button>
     </div>
   </div>
 {/if}
+{/if}
 
 <style>
+  .titulo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .passos { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; flex-wrap: wrap; }
   .passos li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto-3); padding: 6px 14px 6px 6px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 2px; }
   .passos li.atual { color: var(--texto); border-color: var(--azul); font-weight: 500; }
@@ -407,6 +406,5 @@
   .check { display: flex; align-items: center; gap: 8px; }
   .rodape { display: flex; justify-content: flex-end; gap: 8px; }
   .rodape-tabela { padding: 12px 16px; }
-  .resumo { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.8; }
   .vazio { color: var(--texto-3); text-align: center; padding: 24px; }
 </style>

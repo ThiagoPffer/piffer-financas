@@ -16,10 +16,39 @@ func (s *Server) rotasImportacao(mux *http.ServeMux) {
 	h := func(pattern string, fn http.HandlerFunc) { mux.Handle(pattern, s.requireAuth(fn)) }
 	h("POST /api/importacao/analise", s.analisarImportacao)
 	h("POST /api/importacao", s.importar)
+	h("GET /api/importacao/historico", s.listarHistoricoImportacao)
+	h("GET /api/importacao/historico/{id}", s.obterHistoricoImportacao)
+}
+
+func (s *Server) listarHistoricoImportacao(w http.ResponseWriter, r *http.Request) {
+	l, err := importacao.New(s.DB, s.Fluxo).ListarHistorico(r.Context(), 0)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, l)
+}
+
+func (s *Server) obterHistoricoImportacao(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	h, err := importacao.New(s.DB, s.Fluxo).ObterHistorico(r.Context(), id)
+	if errors.Is(err, importacao.ErrNaoEncontrado) {
+		WriteError(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, h)
 }
 
 type pedidoImportacao struct {
-	Arquivo string `json:"arquivo"` // .xlsx em base64
+	Arquivo     string `json:"arquivo"`      // .xlsx em base64
+	NomeArquivo string `json:"nome_arquivo"` // só para o histórico
 	importacao.Escolhas
 }
 
@@ -57,7 +86,9 @@ func (s *Server) importar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := importacao.New(s.DB, s.Fluxo).Importar(r.Context(), dados, p.Escolhas)
+	esc := p.Escolhas
+	esc.Origem, esc.Arquivo = "arquivo", p.NomeArquivo
+	res, err := importacao.New(s.DB, s.Fluxo).Importar(r.Context(), dados, esc)
 	if err != nil {
 		s.erroImportacao(w, r, err)
 		return

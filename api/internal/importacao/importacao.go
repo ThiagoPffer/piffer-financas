@@ -105,6 +105,9 @@ type Escolhas struct {
 	Beneficio  PropBeneficio  `json:"beneficio"`
 	Descricoes []EscDescricao `json:"descricoes"`
 	Substituir bool           `json:"substituir"`
+	// Origem e Arquivo vão só para o histórico; não fazem parte das escolhas salvas.
+	Origem  string `json:"-"` // arquivo (padrão) ou sheets
+	Arquivo string `json:"-"`
 }
 
 type EscConta struct {
@@ -140,6 +143,9 @@ type Resultado struct {
 	CartoesCriados  int           `json:"cartoes_criados"`
 	MesesConferidos int           `json:"meses_conferidos"`
 	Divergencias    []Divergencia `json:"divergencias"`
+	Avisos          []string      `json:"avisos"`
+	// HistoricoID é o registro da importação no histórico.
+	HistoricoID int64 `json:"historico_id"`
 }
 
 type Divergencia struct {
