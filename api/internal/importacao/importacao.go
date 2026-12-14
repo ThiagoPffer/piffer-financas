@@ -113,16 +113,22 @@ type EscConta struct {
 }
 
 type EscCartao struct {
-	Nome          string `json:"nome"`
+	Nome          string `json:"nome"` // nome lido da planilha (identifica o cartão)
+	NovoNome      string `json:"novo_nome"`
 	DiaFechamento int    `json:"dia_fechamento"`
 	DiaVencimento int    `json:"dia_vencimento"`
 	ContaID       *int64 `json:"conta_id"`
+	ContaNome     string `json:"conta_nome"` // conta criada nesta importação
+	// Ignorar: o cartão não é criado e as compras dele não entram; a linha da
+	// fatura no fluxo vira lançamento comum, para os meses antigos não mudarem.
+	Ignorar bool `json:"ignorar"`
 }
 
 type EscDescricao struct {
-	Chave   string `json:"chave"`
-	Tipo    string `json:"tipo"` // avulso ou recorrencia
-	ContaID *int64 `json:"conta_id"`
+	Chave     string `json:"chave"`
+	Tipo      string `json:"tipo"` // avulso, recorrencia ou ignorar
+	ContaID   *int64 `json:"conta_id"`
+	ContaNome string `json:"conta_nome"` // conta criada nesta importação
 }
 
 // Resultado resume o que foi gravado e confere o TOTAL de cada mês com a planilha.

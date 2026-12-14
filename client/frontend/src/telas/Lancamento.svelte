@@ -166,7 +166,7 @@
 
 <style>
   .form { display: flex; flex-direction: column; gap: 16px; padding: 12px 0; }
-  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: #fff; }
+  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: var(--superficie); }
   .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .tipo { align-self: flex-start; }
   .tipo button { min-width: 96px; min-height: 36px; }

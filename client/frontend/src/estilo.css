@@ -16,24 +16,75 @@
   --ok: #3a8a4f;
   --erro: #b42318;
   --alerta: #b54708;
+  --superficie: #fff;
+  --superficie-2: #f6f8fb;
+  --realce: #eef1f5;
+  --selecao: #f3f6fb;
+  --pressionado: #e3ecfa;
+  --hover: #f3f6fb;
+  --titulo: #0a1f44;
+  --menu-hover: #12295a;
+  --ok-fundo: #e6f2ea;
+  --ok-texto: #1d6b3a;
+  --aviso-fundo: #fff8e8;
+  --aviso-borda: #ecd9a6;
+  --desativado-fundo: #e9edf2;
+  --desativado-texto: #8a94a4;
+  --sombra: rgba(10,31,68,.07);
+  color-scheme: light;
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   color: var(--texto);
   background: var(--fundo);
+}
+/* Modo escuro: data-tema="escuro" no <html> (ver lib/tema.ts). */
+:root[data-tema='escuro'] {
+  --marinho: #13203a;
+  --marinho-linha: #24334f;
+  --azul: #3b7be0;
+  --azul-hover: #5b92ea;
+  --fundo: #0c121e;
+  --texto: #e4e9f1;
+  --texto-2: #c1cad9;
+  --texto-3: #8e9bb0;
+  --menu-texto: #cdd7e6;
+  --menu-texto-2: #9fb0c9;
+  --borda: #26344b;
+  --borda-campo: #3b4b66;
+  --linha: #223049;
+  --ok: #57b872;
+  --erro: #f07b6f;
+  --alerta: #f0a45e;
+  --superficie: #162133;
+  --superficie-2: #1b2840;
+  --realce: #22314a;
+  --selecao: #1f3150;
+  --pressionado: #23406e;
+  --hover: #1d2b43;
+  --titulo: #e4e9f1;
+  --menu-hover: #16284a;
+  --ok-fundo: #173825;
+  --ok-texto: #82d39c;
+  --aviso-fundo: #33290f;
+  --aviso-borda: #6b5520;
+  --desativado-fundo: #1a2434;
+  --desativado-texto: #627089;
+  --sombra: rgba(0,0,0,.35);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; }
 a { color: var(--azul); }
 a:hover { color: var(--azul-hover); }
-h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color: var(--marinho); }
+h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color: var(--titulo); }
 
-.card { background: #fff; border: 1px solid var(--borda); box-shadow: 0 1px 3px rgba(10,31,68,.07); border-radius: 4px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--superficie); border: 1px solid var(--borda); box-shadow: 0 1px 3px var(--sombra); border-radius: 4px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
 .k { font-size: 13px; font-weight: 500; color: var(--texto-3); }
 .kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
 .kv span:first-child { color: var(--texto-3); }
 .kv strong { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .nota { font-size: 12px; color: var(--texto-3); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 20px; border-radius: 2px; border: 1px solid var(--borda-campo); background: #fff; color: var(--texto); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 20px; border-radius: 2px; border: 1px solid var(--borda-campo); background: var(--superficie); color: var(--texto); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .btn:hover:not(:disabled) { border-color: var(--azul); color: var(--azul); }
 .btn.primario { background: var(--azul); border-color: var(--azul); color: #fff; }
 .btn.primario:hover:not(:disabled) { background: var(--azul-hover); color: #fff; }
@@ -43,7 +94,9 @@ h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color
 .lbl { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: var(--texto-2); }
 .inp { width: 100%; height: 46px; border: 0; border-bottom: 1.5px solid var(--borda-campo); border-radius: 0; padding: 0 2px; font: inherit; font-size: 16px; background: transparent; color: var(--texto); }
 .inp:focus { outline: none; border-bottom-color: var(--azul); }
-.inp:disabled { color: var(--texto-3); }
+.inp { color: var(--texto); }
+.inp:disabled { color: var(--desativado-texto); background: var(--desativado-fundo); border-color: var(--desativado-fundo); cursor: not-allowed; }
+.inp:disabled::placeholder { color: var(--desativado-texto); }
 .erro { color: var(--erro); font-size: 13px; }
 .sucesso { color: var(--ok); font-size: 13px; }
 :focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
@@ -51,7 +104,8 @@ h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color
 /* Tabelas */
 .t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .t th, .t td { padding: 10px 12px; border-bottom: 1px solid var(--linha); text-align: left; vertical-align: middle; }
-.t thead th { font-size: 12px; color: var(--texto-3); font-weight: 600; background: #f6f8fb; }
+.t thead th { font-size: 12px; color: var(--texto-3); font-weight: 600; background: var(--superficie-2); }
+.t tbody tr:hover > th, .t tbody tr:hover > td { background: var(--hover); }
 .t tbody th { font-weight: 500; }
 .t tfoot td, .t tfoot th { border-bottom: 0; font-weight: 700; }
 .t .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -62,8 +116,9 @@ h1 { margin: 0; font-size: 30px; font-weight: 400; letter-spacing: -.01em; color
 .cabecalho .sub { font-size: 14px; color: var(--texto-3); margin-top: 4px; }
 .cabecalho .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .seg { display: inline-flex; border: 1px solid var(--borda-campo); border-radius: 2px; overflow: hidden; font-size: 13px; }
-.seg button { padding: 8px 12px; border: 0; border-right: 1px solid #dde3eb; background: #fff; font: inherit; cursor: pointer; color: var(--texto); }
+.seg button { padding: 8px 12px; border: 0; border-right: 1px solid var(--borda); background: var(--superficie); font: inherit; cursor: pointer; color: var(--texto); }
 .seg button:last-child { border-right: 0; }
-.seg button[aria-pressed='true'] { background: #e3ecfa; font-weight: 600; }
-select.inp { appearance: auto; }
+.seg button[aria-pressed='true'] { background: var(--pressionado); font-weight: 600; }
+select.inp { appearance: auto; background-color: var(--superficie); }
+select.inp option, select.inp optgroup { background: var(--superficie); color: var(--texto); }
 .t.fixa { table-layout: fixed; }

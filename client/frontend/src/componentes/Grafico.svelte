@@ -47,21 +47,21 @@
 </script>
 
 <svg viewBox="0 0 {L} {altura}" role="img" aria-label={rotulo} style="width: 100%; height: auto; display: block">
-  <rect x="0" y="0" width={L} height={altura} fill="#f6f8fb" stroke="#dde3eb"></rect>
+  <rect x="0" y="0" width={L} height={altura} style="fill: var(--superficie-2); stroke: var(--borda)"></rect>
   {#if escala}
     {#each marcasY as v}
-      <line x1={M.l} x2={L - M.r} y1={y(v)} y2={y(v)} stroke="#e1e6ed"></line>
-      <text x={M.l - 8} y={y(v) + 4} text-anchor="end" font-size="11" fill="#5a6577">{compacto.format(v / 100)}</text>
+      <line x1={M.l} x2={L - M.r} y1={y(v)} y2={y(v)} style="stroke: var(--linha)"></line>
+      <text x={M.l - 8} y={y(v) + 4} text-anchor="end" font-size="11" style="fill: var(--texto-3)">{compacto.format(v / 100)}</text>
     {/each}
     {#each rotulos as r, i}
       {#if i % passoX === 0 || i === n - 1}
-        <text x={x(i)} y={altura - 8} text-anchor="middle" font-size="11" fill="#5a6577">{r}</text>
+        <text x={x(i)} y={altura - 8} text-anchor="middle" font-size="11" style="fill: var(--texto-3)">{r}</text>
       {/if}
     {/each}
     {#each series as s}
       <polyline points={pontos(s.valores)} fill="none" stroke={s.cor} stroke-width="2" stroke-dasharray={s.tracejado ? '6 4' : undefined}></polyline>
     {/each}
   {:else}
-    <text x={L / 2} y={altura / 2} text-anchor="middle" font-size="13" fill="#5a6577">Sem registros no período</text>
+    <text x={L / 2} y={altura / 2} text-anchor="middle" font-size="13" style="fill: var(--texto-3)">Sem registros no período</text>
   {/if}
 </svg>

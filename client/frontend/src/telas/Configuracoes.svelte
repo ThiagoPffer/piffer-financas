@@ -4,6 +4,7 @@
   import { fmtDataHora, fmtMesAno, fmtDigital, fmtData } from '../lib/formato'
   import { fmtCotacao } from '../lib/dinheiro'
   import type { Cotacao } from '../lib/contas'
+  import { salvarTema, temaSalvo, type Tema } from '../lib/tema'
 
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
@@ -12,6 +13,11 @@
   let backup = $state<Backup | null>(null)
   let msgBackup = $state<{ ok: boolean; texto: string } | null>(null)
   let carregando = $state(true)
+  let tema = $state<Tema>(temaSalvo())
+  function escolherTema(t: Tema) {
+    tema = t
+    salvarTema(t)
+  }
 
   // Servidor e dispositivo
   let editandoServidor = $state(false)
@@ -227,6 +233,16 @@
     {/if}
     {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
     {#if msgBackup}<div class={msgBackup.ok ? 'sucesso' : 'erro'} role="status">{msgBackup.texto}</div>{/if}
+  </section>
+
+  <section class="card">
+    <div class="k">Aparência</div>
+    <div class="seg" role="group" aria-label="Tema">
+      {#each [['claro', 'Claro'], ['escuro', 'Escuro'], ['sistema', 'Igual ao Windows']] as [v, n]}
+        <button type="button" aria-pressed={tema === v} onclick={() => escolherTema(v as Tema)}>{n}</button>
+      {/each}
+    </div>
+    <div class="nota">A escolha fica salva neste dispositivo.</div>
   </section>
 
   {#if me}

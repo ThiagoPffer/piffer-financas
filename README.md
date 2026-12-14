@@ -70,7 +70,7 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 
 - `POST /api/importacao/analise` — `{"arquivo": "<xlsx em base64>"}`: lê as abas Saldos e "Fluxo AAAA" e devolve a proposta (contas, cartões, como cada descrição vai entrar). Não grava nada.
 - `POST /api/importacao` — mesmo arquivo mais as escolhas (`data_saldos`, `contas`, `cartoes`, `beneficio`, `descricoes`, `substituir`). Grava tudo numa transação e confere o TOTAL de cada mês com a planilha. Reimportar exige `"substituir": true` (apaga só o que veio da importação anterior).
-- Linhas "Fatura X" que apontam para o TOTAL do detalhamento viram a linha calculada do cartão; itens "Descrição n/N" viram compras parceladas; descrições presentes nos últimos 3+ meses seguidos são sugeridas como recorrência.
+- Linhas "Fatura X" que apontam para o TOTAL do detalhamento viram a linha calculada do cartão (cartão desconsiderado: vira lançamento comum); linhas totalizadoras (TOTAL, SALDO, DIFERENÇA, fórmulas de soma e o que vem depois do TOTAL) são ignoradas; itens "Descrição n/N" viram compras parceladas; descrições presentes nos últimos 3+ meses seguidos são sugeridas como recorrência.
 - Corpo de até 16 MB (no nginx, `client_max_body_size` precisa comportar isso).
 
 ### Backup e certificados

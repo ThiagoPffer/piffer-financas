@@ -19,7 +19,12 @@
   let substituir = $state(false)
   let resultado = $state<Resultado | null>(null)
   let verTodas = $state(false)
-  let soAvulsos = $state(false)
+  let filtro = $state<'todas' | 'recorrencia' | 'avulso' | 'cartao' | 'ignorar'>('todas')
+  // Conta escolhida por cartão/descrição: "id:N" (já cadastrada), "nome:X" (criada nesta importação) ou "".
+  let contaCartao = $state<Record<string, string>>({})
+  let contaDesc = $state<Record<string, string>>({})
+  let nomeCartao = $state<Record<string, string>>({})
+  let usarCartao = $state<Record<string, boolean>>({})
   const LIMITE = 8
 
   onMount(async () => {
@@ -39,6 +44,12 @@
       planilha = p
       analise = await api.req<Analise>('POST', '/api/importacao/analise', { arquivo: p.base64 })
       importar = Object.fromEntries(analise.contas.map((c) => [c.nome, true]))
+      contaCartao = Object.fromEntries(analise.cartoes.map((c) => [c.nome, c.conta_id ? `id:${c.conta_id}` : '']))
+      nomeCartao = Object.fromEntries(analise.cartoes.map((c) => [c.nome, c.nome]))
+      usarCartao = Object.fromEntries(analise.cartoes.map((c) => [c.nome, true]))
+      contaDesc = Object.fromEntries(analise.descricoes.map((d) => [d.chave, d.conta_id ? `id:${d.conta_id}` : '']))
+      filtro = 'todas'
+      verTodas = false
       substituir = false
       passo = 1
     } catch (e) {
@@ -50,23 +61,50 @@
   const beneficios = $derived(contas.filter((c) => c.tipo === 'beneficio' && !c.arquivada_em))
   const pagadoras = $derived(contas.filter((c) => c.tipo !== 'beneficio' && c.moeda === 'BRL' && !c.arquivada_em))
   const lancaveis = $derived(contas.filter((c) => !c.arquivada_em))
+  // Contas da aba Saldos que serão criadas agora: já podem ser escolhidas como conta.
+  const novas = $derived(analise ? analise.contas.filter((c) => !c.conta_id && importar[c.nome]) : [])
+  const novasPagadoras = $derived(novas.filter((c) => c.tipo !== 'beneficio' && c.moeda === 'BRL'))
+  const ignorados = $derived(new Set(analise ? analise.cartoes.filter((c) => !usarCartao[c.nome]).map((c) => c.nome) : []))
+
+  function cartaoIgnorado(d: PropDescricao): boolean {
+    return (d.bloco === 'cartao' || d.bloco === 'fatura') && !!d.cartao && ignorados.has(d.cartao)
+  }
+
+  function conta(v: string): { conta_id: number | null; conta_nome: string } {
+    if (v.startsWith('id:')) return { conta_id: Number(v.slice(3)), conta_nome: '' }
+    if (v.startsWith('nome:')) return { conta_id: null, conta_nome: v.slice(5) }
+    return { conta_id: null, conta_nome: '' }
+  }
 
   const linhas = $derived.by(() => {
     if (!analise) return []
-    return analise.descricoes.filter((d) => !soAvulsos || d.tipo === 'avulso')
+    return analise.descricoes.filter((d) => {
+      switch (filtro) {
+        case 'recorrencia': return d.tipo === 'recorrencia'
+        case 'avulso': return d.tipo === 'avulso'
+        case 'cartao': return d.bloco === 'cartao' || d.bloco === 'fatura'
+        case 'ignorar': return d.tipo === 'ignorar' || cartaoIgnorado(d)
+        default: return true
+      }
+    })
   })
   const visiveis = $derived(verTodas ? linhas : linhas.slice(0, LIMITE))
   const contadores = $derived.by(() => {
     if (!analise) return null
+    const ign = analise.cartoes.filter((c) => ignorados.has(c.nome)).reduce((s, c) => s + c.compras, 0)
+    const fora = analise.descricoes.filter((d) => d.tipo === 'ignorar').reduce((s, d) => s + d.ocorrencias, 0)
     return {
       ...analise.contadores,
       contas: analise.contas.filter((c) => importar[c.nome]).length,
       saldos: analise.contas.filter((c) => importar[c.nome]).length,
+      lancamentos: analise.contadores.lancamentos - fora,
+      compras: analise.contadores.compras - ign,
       recorrencias: analise.descricoes.filter((d) => d.tipo === 'recorrencia').length,
     }
   })
 
   function vira(d: PropDescricao): string {
+    if (cartaoIgnorado(d)) return d.tipo === 'fatura' ? 'Lançamento avulso' : 'Não entra'
     switch (d.tipo) {
       case 'fatura': return 'Fatura de cartão'
       case 'parcela': return `Parcelada em ${d.parcelas}x`
@@ -84,11 +122,18 @@
         arquivo: planilha.base64,
         data_saldos: analise.data_saldos,
         contas: analise.contas.map((c) => ({ nome: c.nome, tipo: c.tipo, moeda: c.moeda, importar: !!importar[c.nome] })),
-        cartoes: analise.cartoes.map((c) => ({ nome: c.nome, dia_fechamento: Number(c.dia_fechamento), dia_vencimento: Number(c.dia_vencimento), conta_id: c.conta_id })),
+        cartoes: analise.cartoes.map((c) => ({
+          nome: c.nome,
+          novo_nome: (nomeCartao[c.nome] ?? '').trim() !== c.nome ? (nomeCartao[c.nome] ?? '').trim() : '',
+          ignorar: !usarCartao[c.nome],
+          dia_fechamento: Number(c.dia_fechamento),
+          dia_vencimento: Number(c.dia_vencimento),
+          ...conta(contaCartao[c.nome] ?? ''),
+        })),
         beneficio: analise.beneficio,
         descricoes: analise.descricoes
           .filter((d) => d.bloco === 'movimentacao' || d.bloco === 'beneficio')
-          .map((d) => ({ chave: d.chave, tipo: d.tipo, conta_id: d.bloco === 'movimentacao' ? d.conta_id : null })),
+          .map((d) => ({ chave: d.chave, tipo: d.tipo, ...(d.bloco === 'movimentacao' ? conta(contaDesc[d.chave] ?? '') : { conta_id: null, conta_nome: '' }) })),
         substituir,
       })
       passo = 3
@@ -184,18 +229,26 @@
     <div class="card">
       <div class="k">Cartões encontrados nos detalhamentos de fatura</div>
       <table class="t fixa">
-        <colgroup><col /><col style="width: 120px" /><col style="width: 120px" /><col style="width: 200px" /><col style="width: 90px" /></colgroup>
-        <thead><tr><th scope="col">Cartão</th><th scope="col">Fechamento</th><th scope="col">Vencimento</th><th scope="col">Conta pagadora</th><th scope="col" class="num">Compras</th></tr></thead>
+        <colgroup><col style="width: 70px" /><col /><col style="width: 110px" /><col style="width: 110px" /><col style="width: 200px" /><col style="width: 80px" /></colgroup>
+        <thead><tr><th scope="col">Importar</th><th scope="col">Cartão</th><th scope="col">Fechamento</th><th scope="col">Vencimento</th><th scope="col">Conta pagadora</th><th scope="col" class="num">Compras</th></tr></thead>
         <tbody>
           {#each analise.cartoes as k (k.nome)}
-            <tr>
-              <th scope="row">{k.nome}{#if k.cartao_id}<span class="sub">já cadastrado</span>{/if}</th>
-              <td><input class="inp curto" type="number" min="1" max="31" aria-label={`Fechamento ${k.nome}`} bind:value={k.dia_fechamento} disabled={!!k.cartao_id} /></td>
-              <td><input class="inp curto" type="number" min="1" max="31" aria-label={`Vencimento ${k.nome}`} bind:value={k.dia_vencimento} disabled={!!k.cartao_id} /></td>
+            {@const fora = !usarCartao[k.nome]}
+            <tr class:desligado={fora}>
+              <td><input type="checkbox" aria-label={`Importar cartão ${k.nome}`} bind:checked={usarCartao[k.nome]} /></td>
+              <th scope="row">
+                {#if k.cartao_id}{k.nome}<span class="sub">já cadastrado</span>
+                {:else}<input class="inp nome" aria-label={`Nome do cartão ${k.nome}`} bind:value={nomeCartao[k.nome]} disabled={fora} />
+                  {#if (nomeCartao[k.nome] ?? '').trim() !== k.nome}<span class="sub">{`na planilha: ${k.nome}`}</span>{/if}
+                {/if}
+              </th>
+              <td><input class="inp curto" type="number" min="1" max="31" aria-label={`Fechamento ${k.nome}`} bind:value={k.dia_fechamento} disabled={!!k.cartao_id || fora} /></td>
+              <td><input class="inp curto" type="number" min="1" max="31" aria-label={`Vencimento ${k.nome}`} bind:value={k.dia_vencimento} disabled={!!k.cartao_id || fora} /></td>
               <td>
-                <select class="inp" aria-label={`Conta pagadora ${k.nome}`} bind:value={k.conta_id} disabled={!!k.cartao_id}>
-                  <option value={null}>Sem conta</option>
-                  {#each pagadoras as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+                <select class="inp" aria-label={`Conta pagadora ${k.nome}`} bind:value={contaCartao[k.nome]} disabled={!!k.cartao_id || fora}>
+                  <option value="">Sem conta</option>
+                  {#if novasPagadoras.length}<optgroup label="Contas desta importação">{#each novasPagadoras as c (c.nome)}<option value={`nome:${c.nome}`}>{c.nome}</option>{/each}</optgroup>{/if}
+                  {#if pagadoras.length}<optgroup label="Já cadastradas">{#each pagadoras as c (c.id)}<option value={`id:${c.id}`}>{c.nome}</option>{/each}</optgroup>{/if}
                 </select>
               </td>
               <td class="num">{k.compras}</td>
@@ -203,7 +256,7 @@
           {/each}
         </tbody>
       </table>
-      <div class="nota">A fatura entra no mês do vencimento, como na planilha. Os dias servem para as compras novas.</div>
+      <div class="nota">A fatura entra no mês do vencimento, como na planilha. Os dias servem para as compras novas. Cartão desmarcado não é criado e as compras dele não entram; nos meses antigos, a linha da fatura vira lançamento comum, para o TOTAL não mudar.</div>
     </div>
   {/if}
   <div class="rodape">
@@ -228,19 +281,26 @@
   {/if}
 
   <div class="card sem-pad">
-    <div class="topo"><div class="k">Como cada linha do fluxo vai entrar</div></div>
+    <div class="topo"><div class="k">Como cada linha do fluxo vai entrar</div>
+      <div class="filtros" role="group" aria-label="Filtrar linhas">
+        {#each [['todas', 'Todas'], ['recorrencia', 'Recorrências'], ['avulso', 'Avulsos'], ['cartao', 'Cartão'], ['ignorar', 'Não importadas']] as [v, n]}
+          <button class="chip" class:ativo={filtro === v} aria-pressed={filtro === v} onclick={() => { filtro = v as typeof filtro; verTodas = false }}>{n}</button>
+        {/each}
+      </div>
+    </div>
     <table class="t fixa">
       <colgroup><col /><col style="width: 220px" /><col style="width: 200px" /><col style="width: 130px" /></colgroup>
       <thead><tr><th scope="col">Linha da planilha</th><th scope="col">Vira</th><th scope="col">Conta / cartão</th><th scope="col" class="num">Último valor</th></tr></thead>
       <tbody>
         {#each visiveis as d (d.chave)}
-          <tr>
+          <tr class:desligado={d.tipo === 'ignorar' || (cartaoIgnorado(d) && d.tipo !== 'fatura')}>
             <th scope="row">{d.descricao}<span class="sub">{`${d.ocorrencias} ${d.ocorrencias === 1 ? 'mês' : 'meses'}${d.variavel ? ' · valor variável' : ''}`}</span></th>
             <td>
               {#if d.bloco === 'movimentacao' || d.bloco === 'beneficio'}
                 <select class="inp" aria-label={`Como importar ${d.descricao}`} bind:value={d.tipo}>
                   <option value="recorrencia">Recorrência</option>
                   <option value="avulso">Lançamento avulso</option>
+                  <option value="ignorar">Não importar</option>
                 </select>
               {:else}
                 {vira(d)}
@@ -248,14 +308,15 @@
             </td>
             <td>
               {#if d.bloco === 'movimentacao'}
-                <select class="inp" aria-label={`Conta de ${d.descricao}`} bind:value={d.conta_id}>
-                  <option value={null}>Sem conta</option>
-                  {#each lancaveis as c (c.id)}<option value={c.id}>{c.nome}</option>{/each}
+                <select class="inp" aria-label={`Conta de ${d.descricao}`} bind:value={contaDesc[d.chave]} disabled={d.tipo === 'ignorar'}>
+                  <option value="">Sem conta</option>
+                  {#if novas.length}<optgroup label="Contas desta importação">{#each novas as c (c.nome)}<option value={`nome:${c.nome}`}>{c.nome}</option>{/each}</optgroup>{/if}
+                  {#if lancaveis.length}<optgroup label="Já cadastradas">{#each lancaveis as c (c.id)}<option value={`id:${c.id}`}>{c.nome}</option>{/each}</optgroup>{/if}
                 </select>
               {:else if d.bloco === 'beneficio'}
                 {analise.beneficio.conta_id ? (beneficios.find((c) => c.id === analise!.beneficio.conta_id)?.nome ?? '') : analise.beneficio.nome}
               {:else}
-                {d.cartao}
+                {d.cartao ? (nomeCartao[d.cartao] ?? d.cartao) : ''}
               {/if}
             </td>
             <td class="num" class:neg={d.ultimo_valor < 0}>{d.ultimo_valor ? fmtNum(d.ultimo_valor) : '—'}</td>
@@ -266,7 +327,6 @@
     <div class="rodape-tabela nota">
       {`Mostrando ${visiveis.length} de ${linhas.length} descrições distintas`}
       {#if linhas.length > LIMITE} · <button class="btn link" onclick={() => (verTodas = !verTodas)}>{verTodas ? 'Mostrar menos' : 'Ver todas'}</button>{/if}
-      · <button class="btn link" onclick={() => (soAvulsos = !soAvulsos)}>{soAvulsos ? 'Mostrar todas' : 'Só os lançamentos avulsos'}</button>
     </div>
   </div>
 
@@ -314,27 +374,35 @@
 
 <style>
   .passos { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0; flex-wrap: wrap; }
-  .passos li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto-3); padding: 6px 14px 6px 6px; background: #fff; border: 1px solid var(--borda); border-radius: 2px; }
+  .passos li { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto-3); padding: 6px 14px 6px 6px; background: var(--superficie); border: 1px solid var(--borda); border-radius: 2px; }
   .passos li.atual { color: var(--texto); border-color: var(--azul); font-weight: 500; }
   .passos li.feito { color: var(--texto-2); }
-  .bola { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; background: #eef1f5; color: var(--texto-2); }
+  .bola { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; background: var(--realce); color: var(--texto-2); }
   .atual .bola { background: var(--azul); color: #fff; }
-  .feito .bola { background: #e6f2ea; color: #1d6b3a; }
+  .feito .bola { background: var(--ok-fundo); color: var(--ok-texto); }
   .vazio-card { gap: 16px; }
   .vazio-card p { margin: 0; font-size: 14px; color: var(--texto-2); }
   .topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
   .sem-pad { padding: 0; overflow: hidden; gap: 0; }
   .sem-pad .topo { padding: 14px 16px 10px; }
-  .inp { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; max-width: 100%; box-sizing: border-box; }
+  .inp { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font: inherit; font-size: 14px; background: var(--superficie); max-width: 100%; box-sizing: border-box; }
   .inp.curto { width: 72px; }
+  .inp.nome { width: 100%; }
+  tr.desligado th, tr.desligado td { color: var(--texto-3); }
+  tr.desligado th { text-decoration: line-through; }
+  tr.desligado th .inp, tr.desligado th .sub { text-decoration: none; }
+  .filtros { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 13px; height: 28px; padding: 0 12px; border: 1px solid var(--borda); border-radius: 14px; background: var(--superficie); color: var(--texto-2); cursor: pointer; }
+  .chip:hover { border-color: var(--azul); color: var(--texto); }
+  .chip.ativo { background: var(--azul); border-color: var(--azul); color: #fff; }
   .campo-data { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto-2); }
   .linha-form { display: flex; gap: 8px; flex-wrap: wrap; }
-  .tag { font-size: 12px; color: var(--texto-2); background: #eef1f5; padding: 3px 8px; border-radius: 2px; }
-  .tag.ok { color: #1d6b3a; background: #e6f2ea; }
+  .tag { font-size: 12px; color: var(--texto-2); background: var(--realce); padding: 3px 8px; border-radius: 2px; }
+  .tag.ok { color: var(--ok-texto); background: var(--ok-fundo); }
   .sub { display: block; font-size: 12px; font-weight: 400; color: var(--texto-3); }
   .contadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .grande { font-size: 26px; font-weight: 300; }
-  .aviso { background: #fff8e8; border: 1px solid #ecd9a6; border-radius: 4px; padding: 12px 16px; font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .aviso { background: var(--aviso-fundo); border: 1px solid var(--aviso-borda); border-radius: 4px; padding: 12px 16px; font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
   .aviso ul { margin: 0; padding-left: 18px; }
   .check { display: flex; align-items: center; gap: 8px; }
   .rodape { display: flex; justify-content: flex-end; gap: 8px; }

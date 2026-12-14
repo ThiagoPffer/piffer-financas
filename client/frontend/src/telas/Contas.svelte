@@ -174,11 +174,11 @@
   .sem-pad { padding: 0; overflow: hidden; gap: 0; }
   .titulo { padding: 14px 16px 10px; }
   .nova { flex: 1 1 280px; position: sticky; top: 0; gap: 14px; }
-  .nova .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: #fff; }
+  .nova .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: var(--superficie); }
   .check, .arq { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--texto-2); }
   .acoes-form { display: flex; gap: 8px; }
   .conv { font-size: 12px; color: var(--texto-3); }
-  .tag { font-size: 11px; font-weight: 500; color: var(--texto-3); background: #eef1f5; padding: 2px 6px; border-radius: 2px; margin-left: 4px; }
+  .tag { font-size: 11px; font-weight: 500; color: var(--texto-3); background: var(--realce); padding: 2px 6px; border-radius: 2px; margin-left: 4px; }
   .arquivada th, .arquivada td { color: var(--texto-3); }
   .vazio { color: var(--texto-3); font-size: 13px; }
 </style>

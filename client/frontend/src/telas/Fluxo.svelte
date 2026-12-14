@@ -29,6 +29,7 @@
 
   $effect(() => {
     recarregar
+    local
     const a = ano
     const m = mes
     erro = ''
@@ -42,8 +43,29 @@
   const filtrados = $derived.by(() => {
     if (!dadosMes) return []
     const b = busca.trim().toLowerCase()
-    return dadosMes.lancamentos.filter((l) => (!b || l.descricao.toLowerCase().includes(b)) && (!origem || l.origem === origem))
+    return dadosMes.lancamentos.filter((l) => (!b || l.descricao.toLowerCase().includes(b)) && casaOrigem(l))
   })
+
+  // "Recorrência" inclui os meses importados ligados a uma recorrência.
+  function casaOrigem(l: Lancamento): boolean {
+    if (!origem) return true
+    if (origem === 'recorrencia') return l.origem === 'recorrencia' || l.recorrencia_id != null
+    return l.origem === origem
+  }
+
+  // Exclusão direto na lista, com confirmação na própria linha.
+  let excluindo = $state<number | null>(null)
+  let local = $state(0)
+  async function excluir(l: Lancamento) {
+    erro = ''
+    try {
+      await api.req('DELETE', `/api/lancamentos/${l.id}`)
+      excluindo = null
+      local++
+    } catch (e) {
+      erro = erroApi(e).message
+    }
+  }
 
   function abrirMes(m: number) {
     mes = m
@@ -62,6 +84,18 @@
 
   const val = (v: number | null) => (v === null ? '' : fmtNum(v))
 </script>
+
+{#snippet acoes(l: Lancamento)}
+  <div class="acoes-linha">
+    {#if excluindo === l.id}
+      <button class="btn link perigo" onclick={() => excluir(l)}>Confirmar</button>
+      <button class="btn link" onclick={() => (excluindo = null)}>Cancelar</button>
+    {:else}
+      <button class="btn link" onclick={() => onlancar(dadosMes!.competencia, l)}>Editar</button>
+      <button class="btn link perigo" onclick={() => (excluindo = l.id)} title={l.recorrencia_id != null ? 'Exclui só este mês; a recorrência continua' : undefined}>Excluir</button>
+    {/if}
+  </div>
+{/snippet}
 
 <div class="cabecalho">
   <div class="titulo">
@@ -113,7 +147,7 @@
         </div>
       </div>
       <table class="t fixa">
-        <colgroup><col style="width: 64px" /><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 90px" /></colgroup>
+        <colgroup><col style="width: 64px" /><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 150px" /></colgroup>
         <thead><tr><th scope="col">Dia</th><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
         <tbody>
           {#each filtrados as l (l.id || 'fatura-' + l.cartao_id)}
@@ -127,7 +161,7 @@
                 {#if l.origem === 'fatura'}
                   <button class="btn link" onclick={() => onfatura(l.cartao_id!, l.competencia)}>Ver fatura</button>
                 {:else}
-                  <button class="btn link" onclick={() => onlancar(dadosMes!.competencia, l)}>Editar</button>
+                  {@render acoes(l)}
                 {/if}
               </td>
             </tr>
@@ -147,7 +181,7 @@
       <div class="card sem-pad">
         <div class="topo"><div class="k">VA/VR</div><span class="nota">Conta de benefício: fica fora do TOTAL do mês</span></div>
         <table class="t fixa">
-          <colgroup><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 90px" /></colgroup>
+          <colgroup><col /><col style="width: 160px" /><col style="width: 140px" /><col style="width: 130px" /><col style="width: 150px" /></colgroup>
           <thead><tr><th scope="col">Descrição</th><th scope="col">Origem</th><th scope="col">Conta</th><th scope="col" class="num">Valor</th><th scope="col">Ações</th></tr></thead>
           <tbody>
             {#each va.lancamentos as l (l.id || 'fatura-' + l.cartao_id)}
@@ -156,7 +190,7 @@
                 <td><span class="tag">{nomeOrigem[l.origem]}</span></td>
                 <td>{l.conta_nome}</td>
                 <td class="num" class:neg={l.valor < 0}>{fmtNum(l.valor)}</td>
-                <td><button class="btn link" onclick={() => onlancar(dadosMes!.competencia, l)}>Editar</button></td>
+                <td>{@render acoes(l)}</td>
               </tr>
             {:else}
               <tr><td colspan="5" class="vazio">Nenhum lançamento de benefício neste mês.</td></tr>
@@ -229,9 +263,9 @@
 
 <style>
   .titulo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .ano, .caixa { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff; }
+  .ano, .caixa { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font: inherit; font-size: 14px; background: var(--superficie); }
   .meses { display: flex; flex-wrap: wrap; gap: 4px; }
-  .m { min-width: 52px; min-height: 36px; border: 1px solid var(--borda); background: #fff; border-radius: 2px; font: inherit; font-size: 14px; cursor: pointer; color: var(--texto); }
+  .m { min-width: 52px; min-height: 36px; border: 1px solid var(--borda); background: var(--superficie); border-radius: 2px; font: inherit; font-size: 14px; cursor: pointer; color: var(--texto); }
   .m[aria-current='true'] { background: var(--azul); border-color: var(--azul); color: #fff; font-weight: 500; }
   .indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
   .grande { font-size: 24px; }
@@ -239,15 +273,17 @@
   .topo { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 16px 10px; }
   .filtros { display: flex; gap: 8px; flex-wrap: wrap; }
   .previsto, .previsto th, .previsto td, td.previsto { font-style: italic; color: var(--texto-3); }
-  .tag { font-size: 12px; color: var(--texto-2); background: #eef1f5; padding: 3px 8px; border-radius: 2px; white-space: nowrap; }
+  .tag { font-size: 12px; color: var(--texto-2); background: var(--realce); padding: 3px 8px; border-radius: 2px; white-space: nowrap; }
   .vazio { color: var(--texto-3); font-size: 13px; }
   .outra { color: var(--texto-3); margin-left: 2px; }
   .legenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--texto-3); }
   .rolagem { overflow-x: auto; }
   .grade { font-size: 13px; min-width: 1200px; }
   .grade th, .grade td { padding: 8px 8px; }
-  .grade .desc { position: sticky; left: 0; background: #fff; min-width: 200px; z-index: 1; }
-  .grade thead .desc { background: #f6f8fb; }
+  .grade .desc { position: sticky; left: 0; background: var(--superficie); min-width: 200px; z-index: 1; }
+  .grade thead .desc { background: var(--superficie-2); }
   .grade thead .btn.link { font-size: 12px; font-weight: 600; }
   .forte { font-weight: 600; }
+  .acoes-linha { display: flex; gap: 12px; }
+  .perigo { color: var(--erro) !important; }
 </style>

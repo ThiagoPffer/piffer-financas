@@ -209,7 +209,7 @@
   .cartao.ativo { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
   .cartao .valor { font-size: 22px; }
   .form { gap: 12px; }
-  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: #fff; }
+  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: var(--superficie); }
   .par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .acoes-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .nav { display: flex; align-items: center; gap: 12px; }
@@ -219,10 +219,10 @@
   .info { display: flex; gap: 32px; flex-wrap: wrap; font-size: 13px; color: var(--texto-3); }
   .info strong { color: var(--texto); font-size: 14px; font-weight: 500; }
   .info .dir { margin-left: auto; align-self: flex-end; }
-  .tag { font-size: 12px; color: var(--texto-2); background: #eef1f5; padding: 3px 8px; border-radius: 2px; }
+  .tag { font-size: 12px; color: var(--texto-2); background: var(--realce); padding: 3px 8px; border-radius: 2px; }
   .sem-pad { padding: 0; overflow: hidden; gap: 0; }
   .clicavel { cursor: pointer; }
-  .clicavel:hover td, .clicavel:hover th { background: #f6f8fb; }
+  .clicavel:hover td, .clicavel:hover th { background: var(--superficie-2); }
   .btn.link.texto { color: inherit; font-weight: 500; text-align: left; }
   .rodape-fatura { padding: 12px 16px; }
   .comprometido { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; font-size: 13px; color: var(--texto-3); }

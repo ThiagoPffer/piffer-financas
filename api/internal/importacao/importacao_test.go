@@ -1,10 +1,12 @@
 package importacao
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -263,5 +265,102 @@ func TestAnalisarEImportar(t *testing.T) {
 	a2, _ := s.Analisar(ctx, arq)
 	if !a2.JaImportado || a2.Contas[0].ContaID == nil || a2.Cartoes[0].CartaoID == nil {
 		t.Fatalf("segunda análise: %+v", a2)
+	}
+}
+
+// comTotalizadores acrescenta linhas calculadas da planilha real (SALDO, TOTAL REAL,
+// DIFERENÇA) antes e depois do TOTAL de novembro.
+func comTotalizadores(t *testing.T, arq []byte) []byte {
+	t.Helper()
+	f, err := excelize.OpenReader(bytes.NewReader(arq))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aba := "Fluxo 2026"
+	f.SetCellValue(aba, "A40", "Sobra calculada")
+	f.SetCellValue(aba, "B40", 6564)
+	f.SetCellFormula(aba, "B40", "B11+B12")
+	f.SetCellValue(aba, "A41", "Ajuste")
+	f.SetCellValue(aba, "B41", 150)
+	f.SetCellFormula(aba, "B41", "100+50")
+	f.SetCellValue(aba, "A42", "SALDO")
+	f.SetCellValue(aba, "B42", 999)
+	f.SetCellValue(aba, "B50", 6564)
+	b, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Linhas depois do TOTAL (TOTAL REAL, DIFERENÇA) ficam entre o TOTAL (49) e o detalhamento (51).
+	f2, _ := excelize.OpenReader(bytes.NewReader(b.Bytes()))
+	f2.SetCellValue(aba, "A50", "TOTAL REAL")
+	f2.SetCellValue(aba, "B50", 7000)
+	b2, _ := f2.WriteToBuffer()
+	return b2.Bytes()
+}
+
+func TestLerIgnoraTotalizadores(t *testing.T) {
+	p, err := Ler(comTotalizadores(t, arquivoPadrao(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nov := p.Meses[0]
+	var descs []string
+	for _, it := range nov.Movimentacao {
+		descs = append(descs, it.Descricao)
+	}
+	if len(nov.Movimentacao) != 4 || descs[3] != "Ajuste" {
+		t.Fatalf("movimentação = %v", descs)
+	}
+	if len(p.Ignoradas) != 3 || p.Ignoradas[0] != "Sobra calculada" || p.Ignoradas[1] != "SALDO" || p.Ignoradas[2] != "TOTAL REAL" {
+		t.Fatalf("ignoradas = %v", p.Ignoradas)
+	}
+	if !strings.Contains(strings.Join(p.Avisos, "|"), "totalizadoras ignoradas") {
+		t.Fatalf("avisos = %v", p.Avisos)
+	}
+}
+
+func TestImportarCartaoIgnoradoERenomeado(t *testing.T) {
+	ctx := context.Background()
+	s := novoStore(t)
+	arq := arquivoPadrao(t)
+	// Cartão ignorado: sem cartão nem compras; a linha da fatura vira lançamento e o TOTAL fecha.
+	r, err := s.Importar(ctx, arq, Escolhas{
+		Cartoes:    []EscCartao{{Nome: "Cartão X", Ignorar: true}},
+		Descricoes: []EscDescricao{{Chave: "movimentacao:avulso", Tipo: "ignorar"}, {Chave: "movimentacao:celesc", Tipo: "avulso", ContaNome: "Inter"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Compras != 0 || r.CartoesCriados != 0 {
+		t.Fatalf("resultado: %+v", r)
+	}
+	if len(r.Divergencias) != 1 || r.Divergencias[0].Competencia != "2026-11" || r.Divergencias[0].Planilha-r.Divergencias[0].Sistema != -1000 {
+		t.Fatalf("só novembro difere, pelo Avulso ignorado: %+v", r.Divergencias)
+	}
+	var n int
+	s.DB.QueryRow(`SELECT COUNT(1) FROM lancamento WHERE descricao = 'Fatura Cartão X' AND origem = 'importado'`).Scan(&n)
+	if n != 3 {
+		t.Fatalf("linhas de fatura como lançamento: %d", n)
+	}
+	var semConta int
+	s.DB.QueryRow(`SELECT COUNT(1) FROM lancamento WHERE descricao = 'Celesc' AND conta_id IS NULL`).Scan(&semConta)
+	if semConta != 0 {
+		t.Fatal("Celesc deveria estar ligada à conta Inter criada na importação")
+	}
+
+	// Renomeado e ligado a uma conta criada na mesma importação.
+	r, err = s.Importar(ctx, arq, Escolhas{Substituir: true,
+		Cartoes: []EscCartao{{Nome: "Cartão X", NovoNome: "Nubank", DiaFechamento: 3, DiaVencimento: 10, ContaNome: "Inter"}}})
+	if err != nil || r.CartoesCriados != 1 || len(r.Divergencias) != 0 {
+		t.Fatalf("%v %+v", err, r)
+	}
+	var nome string
+	var conta *int64
+	s.DB.QueryRow(`SELECT nome, conta_id FROM cartao`).Scan(&nome, &conta)
+	if nome != "Nubank" || conta == nil {
+		t.Fatalf("cartão: %s %v", nome, conta)
+	}
+	if _, err := s.Importar(ctx, arq, Escolhas{Substituir: true, Descricoes: []EscDescricao{{Chave: "movimentacao:celesc", ContaNome: "Não existe"}}}); err == nil {
+		t.Fatal("conta inexistente deveria falhar")
 	}
 }

@@ -99,27 +99,28 @@
         <div class="sub">Entre com seu usuário e senha</div>
       </div>
       {#if aviso}<div class="aviso" role="status">{aviso}</div>{/if}
+      <div class="situacao" class:ok={situacao.ok} class:neutro={situacao.neutro} role="status" aria-live="polite">
+        <div class="linha"><span class="ponto"></span><strong>{situacao.texto}</strong></div>
+        {#if !verificando && !situacao.ok}
+          <div class="dica">Conecte o servidor para liberar o login.</div>
+          <div class="acoes">
+            <button type="button" class="btn pequeno primario" onclick={onconfigurar}>Configurar servidor</button>
+            <button type="button" class="btn pequeno" onclick={verificar}>Tentar de novo</button>
+          </div>
+        {/if}
+      </div>
       <div>
-        <label class="lbl" for="usuario">Usuário</label>
+        <label class="lbl" class:off={bloqueado || !pronto} for="usuario">Usuário</label>
         <input class="inp" id="usuario" autocomplete="username" bind:value={usuario} disabled={bloqueado || !pronto} />
       </div>
       <div>
-        <label class="lbl" for="senha">Senha</label>
+        <label class="lbl" class:off={bloqueado || !pronto} for="senha">Senha</label>
         <input class="inp" id="senha" type="password" autocomplete="current-password" bind:value={senha} disabled={bloqueado || !pronto}
           aria-invalid={erro ? 'true' : undefined} aria-describedby={erro ? 'erro-login' : undefined} />
         {#if erro}<div class="erro" id="erro-login" role="alert">{erro}{#if bloqueado} Tente de novo em {restante}.{/if}</div>{/if}
       </div>
       <label class="manter"><input type="checkbox" bind:checked={manter} disabled={bloqueado || !pronto} /> Manter conectado neste computador</label>
       <button class="btn primario entrar" type="submit" disabled={!podeEntrar}>{enviando ? 'Entrando…' : 'Entrar'}</button>
-      <div class="situacao">
-        <span class="ponto" class:ok={situacao.ok} class:neutro={situacao.neutro}></span>
-        <span>{situacao.texto}</span>
-        {#if !verificando && !situacao.ok}
-          <button type="button" class="btn link" onclick={verificar}>Tentar de novo</button>
-          <span aria-hidden="true">·</span>
-          <button type="button" class="btn link" onclick={onconfigurar}>Configurações</button>
-        {/if}
-      </div>
     </form>
   </section>
 </div>
@@ -134,16 +135,23 @@
   .chamada h1 { font-size: 40px; line-height: 1.15; color: #fff; }
   .chamada p { margin: 0; font-size: 17px; font-weight: 300; color: var(--menu-texto); line-height: 1.5; }
   .area { flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: 48px 32px; }
-  form { width: 100%; max-width: 380px; background: #fff; padding: 40px; box-shadow: 0 2px 12px rgba(10,31,68,.08); border-radius: 4px; display: flex; flex-direction: column; gap: 24px; }
-  h2 { margin: 0; font-size: 24px; font-weight: 400; color: var(--marinho); }
+  form { width: 100%; max-width: 380px; background: var(--superficie); padding: 40px; box-shadow: 0 2px 12px var(--sombra); border-radius: 4px; display: flex; flex-direction: column; gap: 24px; }
+  h2 { margin: 0; font-size: 24px; font-weight: 400; color: var(--titulo); }
   .sub { font-size: 14px; color: var(--texto-3); margin-top: 4px; }
-  .aviso { font-size: 13px; color: var(--alerta); background: #fff6ed; padding: 10px 12px; border-radius: 2px; }
+  .aviso { font-size: 13px; color: var(--alerta); background: var(--aviso-fundo); padding: 10px 12px; border-radius: 2px; }
   .erro { margin-top: 8px; }
   .manter { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--texto-2); }
+  .manter:has(input:disabled) { color: var(--desativado-texto); }
+  .lbl.off { color: var(--desativado-texto); }
   .entrar { height: 48px; font-size: 15px; }
-  .situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--texto-3); }
-  .situacao .btn.link { font-size: 12px; }
-  .ponto { width: 8px; height: 8px; border-radius: 50%; background: var(--erro); }
-  .ponto.ok { background: var(--ok); }
-  .ponto.neutro { background: var(--borda-campo); }
+  .situacao { display: flex; flex-direction: column; gap: 8px; font-size: 13px; padding: 12px 14px; border-radius: 2px; border: 1px solid var(--erro); border-left-width: 4px; color: var(--texto); background: var(--aviso-fundo); }
+  .situacao.ok { border-color: var(--ok); background: var(--ok-fundo); padding: 8px 12px; }
+  .situacao.neutro { border-color: var(--borda-campo); background: var(--superficie-2); }
+  .situacao .linha { display: flex; align-items: center; gap: 8px; }
+  .situacao strong { font-weight: 500; }
+  .dica { color: var(--texto-2); }
+  .situacao .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ponto { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--erro); }
+  .ok .ponto { background: var(--ok); }
+  .neutro .ponto { background: var(--borda-campo); }
 </style>
