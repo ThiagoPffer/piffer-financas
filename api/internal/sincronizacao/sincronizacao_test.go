@@ -112,6 +112,11 @@ func TestExecutar(t *testing.T) {
 	if sal != 600000 || manual != 1 || mercado != 0 {
 		t.Fatalf("salário %d manual %d mercado %d", sal, manual, mercado)
 	}
+	// Histórico de importações: assistente + 2 sincronizações (a sem mudança não entra).
+	hs, _ := imp.ListarHistorico(ctx, 0)
+	if len(hs) != 3 || hs[0].Origem != "sheets" || !hs[0].Substituiu || hs[2].Origem != "arquivo" {
+		t.Fatalf("histórico: %+v", hs)
+	}
 	// Falha do Google fica registrada.
 	fonte.err = sheets.ErrSemAcesso
 	if _, err := s.Executar(ctx, true); !errors.Is(err, sheets.ErrSemAcesso) {

@@ -264,8 +264,10 @@
 <style>
   .titulo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .ano, .caixa { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font: inherit; font-size: 14px; background: var(--superficie); }
-  .meses { display: flex; flex-wrap: wrap; gap: 4px; }
-  .m { min-width: 52px; min-height: 36px; border: 1px solid var(--borda); background: var(--superficie); border-radius: 2px; font: inherit; font-size: 14px; cursor: pointer; color: var(--texto); }
+  /* Meses ocupam a largura toda, em partes iguais; em telas estreitas, duas linhas de 6. */
+  .meses { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; width: 100%; }
+  @media (max-width: 640px) { .meses { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  .m { min-width: 0; min-height: 36px; border: 1px solid var(--borda); background: var(--superficie); border-radius: 2px; font: inherit; font-size: 14px; cursor: pointer; color: var(--texto); }
   .m[aria-current='true'] { background: var(--azul); border-color: var(--azul); color: #fff; font-weight: 500; }
   .indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
   .grande { font-size: 24px; }

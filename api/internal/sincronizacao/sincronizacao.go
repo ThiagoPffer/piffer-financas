@@ -177,7 +177,7 @@ func (s *Servico) Executar(ctx context.Context, forcar bool) (Registro, error) {
 	if err != nil {
 		return falhou(err)
 	}
-	e.Substituir = true
+	e.Substituir, e.Origem, e.Arquivo = true, "sheets", info.Nome
 	res, err := s.Import.Importar(ctx, dados, e)
 	if err != nil {
 		return falhou(err)

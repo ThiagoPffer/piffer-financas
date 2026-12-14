@@ -35,7 +35,7 @@ func TestImportacaoHTTP(t *testing.T) {
 	if res := do(t, "POST", ts.URL+"/api/importacao/analise", tok, `{"arquivo":"bm8="}`); res.StatusCode != 400 {
 		t.Fatalf("arquivo inválido: %d", res.StatusCode)
 	}
-	res = do(t, "POST", ts.URL+"/api/importacao", tok, fmt.Sprintf(`{"arquivo":%q,"descricoes":[{"chave":"movimentacao:salario","tipo":"avulso"}]}`, arq))
+	res = do(t, "POST", ts.URL+"/api/importacao", tok, fmt.Sprintf(`{"arquivo":%q,"nome_arquivo":"Finanças.xlsx","descricoes":[{"chave":"movimentacao:salario","tipo":"avulso"}]}`, arq))
 	var r struct {
 		Lancamentos     int
 		MesesConferidos int `json:"meses_conferidos"`
@@ -47,6 +47,32 @@ func TestImportacaoHTTP(t *testing.T) {
 	}
 	if res := do(t, "POST", ts.URL+"/api/importacao", tok, fmt.Sprintf(`{"arquivo":%q}`, arq)); res.StatusCode != 409 {
 		t.Fatalf("reimportar: %d", res.StatusCode)
+	}
+
+	// Histórico de importações.
+	res = do(t, "GET", ts.URL+"/api/importacao/historico", tok, "")
+	var hs []struct {
+		ID      int64
+		Origem  string
+		Arquivo string
+	}
+	json.NewDecoder(res.Body).Decode(&hs)
+	if res.StatusCode != 200 || len(hs) != 1 || hs[0].Origem != "arquivo" || hs[0].Arquivo != "Finanças.xlsx" {
+		t.Fatalf("histórico: %d %+v", res.StatusCode, hs)
+	}
+	res = do(t, "GET", fmt.Sprintf("%s/api/importacao/historico/%d", ts.URL, hs[0].ID), tok, "")
+	var h struct {
+		Resultado struct {
+			Lancamentos int
+			Avisos      []string
+		}
+	}
+	json.NewDecoder(res.Body).Decode(&h)
+	if res.StatusCode != 200 || h.Resultado.Lancamentos != 1 || h.Resultado.Avisos == nil {
+		t.Fatalf("detalhe: %d %+v", res.StatusCode, h)
+	}
+	if res := do(t, "GET", ts.URL+"/api/importacao/historico/999", tok, ""); res.StatusCode != 404 {
+		t.Fatalf("inexistente: %d", res.StatusCode)
 	}
 
 	// Sincronização: as escolhas do assistente ficam salvas; sem credenciais, não executa.

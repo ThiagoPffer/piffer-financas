@@ -262,6 +262,19 @@ func TestAnalisarEImportar(t *testing.T) {
 	if antes != depois {
 		t.Fatalf("lançamentos antes %d depois %d", antes, depois)
 	}
+	// Histórico: as duas importações, a mais recente primeiro, com o detalhe gravado.
+	hs, err := s.ListarHistorico(ctx, 0)
+	if err != nil || len(hs) != 2 || hs[0].ID != r2.HistoricoID || !hs[0].Substituiu || hs[1].Substituiu ||
+		hs[0].Origem != "arquivo" || hs[0].Inicio == "" || hs[0].Resultado != nil {
+		t.Fatalf("histórico: %v %+v", err, hs)
+	}
+	h, err := s.ObterHistorico(ctx, r2.HistoricoID)
+	if err != nil || h.Resultado == nil || h.Resultado.Lancamentos != r2.Lancamentos || h.Resultado.MesesConferidos != r2.MesesConferidos {
+		t.Fatalf("detalhe: %v %+v", err, h)
+	}
+	if _, err := s.ObterHistorico(ctx, 999); !errors.Is(err, ErrNaoEncontrado) {
+		t.Fatalf("inexistente: %v", err)
+	}
 	a2, _ := s.Analisar(ctx, arq)
 	if !a2.JaImportado || a2.Contas[0].ContaID == nil || a2.Cartoes[0].CartaoID == nil {
 		t.Fatalf("segunda análise: %+v", a2)

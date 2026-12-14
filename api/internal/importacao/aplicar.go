@@ -89,6 +89,10 @@ func (s *Store) Importar(ctx context.Context, dados []byte, e Escolhas) (Resulta
 	if err := s.conferir(ctx, p, &r); err != nil {
 		return Resultado{}, err
 	}
+	r.Avisos = append([]string{}, p.Avisos...)
+	if err := s.registrar(ctx, p, e, &r); err != nil {
+		return Resultado{}, err
+	}
 	return r, nil
 }
 
