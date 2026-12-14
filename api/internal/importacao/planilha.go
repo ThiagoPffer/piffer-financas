@@ -25,6 +25,8 @@ type Planilha struct {
 	Contas []ContaPlanilha
 	Meses  []Mes // em ordem de competência
 	Avisos []string
+	// Ignoradas são as linhas totalizadoras que não viram lançamento.
+	Ignoradas []string
 }
 
 // ContaPlanilha vem da aba Saldos.
@@ -48,6 +50,8 @@ type Fatura struct {
 	Total     int64
 	Itens     []Item
 	Linha     string // descrição da linha do fluxo que aponta para o TOTAL do bloco
+	// LinhaValor é o valor da linha do fluxo (usado se o cartão for desconsiderado).
+	LinhaValor int64
 }
 
 // Mes é uma coluna de mês de uma aba "Fluxo AAAA".
@@ -63,6 +67,7 @@ var (
 	reAbaFluxo = regexp.MustCompile(`^(?i)fluxo\s+(\d{4})$`)
 	reDataDesc = regexp.MustCompile(`^\((\d{1,2})/(\d{1,2})\)\s*(.+)$`)
 	reRef      = regexp.MustCompile(`^=?\$?([A-Z]{1,3})\$?(\d+)$`)
+	reCelula   = regexp.MustCompile(`\$?[A-Z]{1,3}\$?\d+`)
 	meses      = map[string]int{"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
 		"julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
 )
@@ -123,6 +128,9 @@ func Ler(dados []byte) (*Planilha, error) {
 		}
 	}
 	sort.SliceStable(p.Meses, func(i, j int) bool { return p.Meses[i].Competencia < p.Meses[j].Competencia })
+	if len(p.Ignoradas) > 0 {
+		p.Avisos = append(p.Avisos, "Linhas totalizadoras ignoradas (o sistema calcula esses valores): "+strings.Join(p.Ignoradas, ", "))
+	}
 	return p, nil
 }
 
@@ -154,7 +162,7 @@ func (p *Planilha) lerSaldos(f *excelize.File, aba string) error {
 		}
 		for c := 1; c < len(row); c++ {
 			nome := strings.TrimSpace(row[c])
-			if nome == "" {
+			if nome == "" || totalizador(chave(nome)) {
 				continue
 			}
 			var v int64
@@ -211,6 +219,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 		va
 		mov
 		fat
+		posTotal
 	)
 	estado := nenhum
 	// Linha (1-based) do TOTAL de cada bloco de fatura → índice em m.Faturas.
@@ -260,9 +269,14 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 				if v, ok := centavos(raw); ok {
 					m.Total = &v
 				}
+				// Depois do TOTAL vêm só totalizadores (acumulado, saldo, diferença...).
+				estado = posTotal
 				continue
 			}
-			if k == "acumulado no ano" {
+			if totalizador(k) {
+				if v, ok := centavos(raw); ok && v != 0 {
+					p.ignorar(rotulo)
+				}
 				continue
 			}
 			it, ok := item(rotulo, raw, ano, mes)
@@ -271,11 +285,22 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 			}
 			ref := 0
 			if fo, err := f.GetCellFormula(aba, fmt.Sprintf("%s%d", colValor, r+1)); err == nil && fo != "" {
-				if x := reRef.FindStringSubmatch(strings.TrimSpace(fo)); x != nil && x[1] == colValor {
+				fo = strings.TrimSpace(fo)
+				if x := reRef.FindStringSubmatch(fo); x != nil && x[1] == colValor {
 					ref, _ = strconv.Atoi(x[2])
+				} else if formulaTotalizadora(fo) {
+					p.ignorar(rotulo)
+					continue
 				}
 			}
 			movs = append(movs, pendente{it, ref})
+		case posTotal:
+			if k == "acumulado no ano" {
+				continue // totalizador esperado, não precisa de aviso
+			}
+			if v, ok := centavos(raw); ok && v != 0 {
+				p.ignorar(rotulo)
+			}
 		case fat:
 			fa := &m.Faturas[len(m.Faturas)-1]
 			if k == "total" {
@@ -292,6 +317,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 		if i, ok := totalFatura[x.ref]; ok && x.ref > 0 {
 			fa := &m.Faturas[i]
 			fa.Linha = x.item.Descricao
+			fa.LinhaValor = x.item.Valor
 			if n := strings.TrimSpace(strings.TrimPrefix(x.item.Descricao, "Fatura ")); n != "" && n != x.item.Descricao {
 				fa.Cartao = n
 			}
@@ -347,4 +373,38 @@ func fmtCent(v int64) string {
 		s, v = "-", -v
 	}
 	return fmt.Sprintf("%s%d,%02d", s, v/100, v%100)
+}
+
+// totalizador diz se o rótulo é de uma linha calculada da planilha (não um lançamento).
+func totalizador(k string) bool {
+	switch k {
+	case "total", "saldo", "gastos", "acumulado", "acumulado no ano", "resultado", "subtotal":
+		return true
+	}
+	for _, p := range []string{"total ", "acumulado ", "diferenca", "saldo final", "saldo do mes", "saldo real"} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// formulaTotalizadora: fórmula que soma ou combina outras células (SOMA, B10-B12...).
+// Fórmula só com números (=100+50) ou que copia uma célula (=D10) continua sendo lançamento.
+func formulaTotalizadora(fo string) bool {
+	u := strings.ToUpper(fo)
+	if strings.Contains(u, "SUM(") || strings.Contains(u, "SOMA(") || strings.Contains(u, "SUBTOTAL(") {
+		return true
+	}
+	return len(reCelula.FindAllString(u, -1)) >= 2
+}
+
+func (p *Planilha) ignorar(rotulo string) {
+	r := strings.Join(strings.Fields(rotulo), " ")
+	for _, x := range p.Ignoradas {
+		if chave(x) == chave(r) {
+			return
+		}
+	}
+	p.Ignoradas = append(p.Ignoradas, r)
 }

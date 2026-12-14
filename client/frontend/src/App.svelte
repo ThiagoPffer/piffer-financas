@@ -132,8 +132,9 @@
 
 <style>
   .carregando { height: 100%; display: grid; place-items: center; color: var(--texto-3); }
-  .casca { display: flex; min-height: 100%; }
+  .casca { display: flex; height: 100%; overflow: hidden; }
   .conteudo { flex: 1; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; overflow: auto; }
+  .conteudo > :global(*) { flex-shrink: 0; }
   .solo { max-width: 1100px; margin: 0 auto; width: 100%; }
   .solo > :global(.btn.link) { align-self: flex-start; }
 </style>

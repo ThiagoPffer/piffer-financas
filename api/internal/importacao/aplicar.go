@@ -74,6 +74,9 @@ func (s *Store) Importar(ctx context.Context, dados []byte, e Escolhas) (Resulta
 	if err != nil {
 		return Resultado{}, err
 	}
+	if err := resolverContas(ctx, tx, &e); err != nil {
+		return Resultado{}, err
+	}
 	if err := s.gravarLancamentos(ctx, tx, p, e, benID, &r); err != nil {
 		return Resultado{}, err
 	}
@@ -181,6 +184,44 @@ func (s *Store) contaBeneficio(ctx context.Context, tx *sql.Tx, p *Planilha, e E
 	return &n, nil
 }
 
+// resolverContas troca conta_nome (conta criada nesta importação) pelo id.
+func resolverContas(ctx context.Context, tx *sql.Tx, e *Escolhas) error {
+	busca := func(nome string) (*int64, error) {
+		var id int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM conta WHERE nome = ? COLLATE NOCASE AND arquivada_em IS NULL`, strings.TrimSpace(nome)).Scan(&id)
+		if err == sql.ErrNoRows {
+			return nil, invalido("conta %q não encontrada: marque-a para importar ou escolha outra", nome)
+		}
+		return &id, err
+	}
+	var err error
+	for i := range e.Cartoes {
+		if c := &e.Cartoes[i]; c.ContaID == nil && c.ContaNome != "" && !c.Ignorar {
+			if c.ContaID, err = busca(c.ContaNome); err != nil {
+				return err
+			}
+		}
+	}
+	for i := range e.Descricoes {
+		if d := &e.Descricoes[i]; d.ContaID == nil && d.ContaNome != "" && d.Tipo != "ignorar" {
+			if d.ContaID, err = busca(d.ContaNome); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func ignorados(e Escolhas) map[string]bool {
+	m := map[string]bool{}
+	for _, c := range e.Cartoes {
+		if c.Ignorar {
+			m[chave(c.Nome)] = true
+		}
+	}
+	return m
+}
+
 func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, e Escolhas, benID *int64, r *Resultado) error {
 	esc := map[string]EscDescricao{}
 	for _, d := range e.Descricoes {
@@ -188,6 +229,7 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 	}
 	ultimo := p.ultimoMes()
 	descs := p.descricoes()
+	ign := ignorados(e)
 	// Recorrências escolhidas (ou sugeridas, se a descrição não veio nas escolhas).
 	type rec struct {
 		id    int64
@@ -196,6 +238,9 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 	}
 	recs := map[string]*rec{}
 	contaDe := func(d *descricao) *int64 {
+		if d == nil {
+			return nil
+		}
 		if d.bloco == BlocoBeneficio {
 			return benID
 		}
@@ -212,7 +257,7 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 		if x, ok := esc[d.chave]; ok && x.Tipo != "" {
 			tipo = x.Tipo
 		}
-		if tipo != "avulso" && tipo != "recorrencia" {
+		if tipo != "avulso" && tipo != "recorrencia" && tipo != "ignorar" {
 			return invalido("tipo inválido para %s: %q", d.texto, tipo)
 		}
 		if tipo != "recorrencia" {
@@ -247,13 +292,20 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 	}
 	inserir := func(bloco, comp string, it Item) error {
 		d := idx[chaveDesc(bloco, it.Descricao)]
+		if d != nil {
+			if x, ok := esc[d.chave]; ok && x.Tipo == "ignorar" {
+				return nil
+			}
+		}
 		data := it.Data
 		if data == "" {
 			data = dataNoMes(comp, DiaRecorrencia)
 		}
 		var recID, recMes any
 		ajustado := false
-		if x, ok := recs[d.chave]; ok && x.meses[comp] {
+		if d == nil {
+			// linha de fatura de cartão desconsiderado
+		} else if x, ok := recs[d.chave]; ok && x.meses[comp] {
 			recID, recMes = x.id, comp
 			ajustado = it.Valor != x.valor
 			delete(x.meses, comp) // só a primeira ocorrência do mês fica ligada
@@ -276,6 +328,13 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 				return err
 			}
 		}
+		for _, fa := range m.Faturas {
+			if fa.Linha != "" && fa.LinhaValor != 0 && ign[chave(fa.Cartao)] {
+				if err := inserir(BlocoFatura, m.Competencia, Item{Descricao: fa.Linha, Valor: fa.LinhaValor}); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -294,8 +353,12 @@ func (s *Store) gravarCompras(ctx context.Context, tx *sql.Tx, p *Planilha, e Es
 		fech, venc int
 	}
 	cards := map[string]cart{}
+	ign := ignorados(e)
 	for _, n := range nomes {
 		k := chave(n)
+		if ign[k] {
+			continue
+		}
 		var c cart
 		err := tx.QueryRowContext(ctx, `SELECT id, dia_fechamento, dia_vencimento FROM cartao WHERE nome = ? COLLATE NOCASE`, n).Scan(&c.id, &c.fech, &c.venc)
 		if err == sql.ErrNoRows {
@@ -306,8 +369,12 @@ func (s *Store) gravarCompras(ctx context.Context, tx *sql.Tx, p *Planilha, e Es
 			if x.DiaFechamento < 1 || x.DiaFechamento > 31 || x.DiaVencimento < 1 || x.DiaVencimento > 31 {
 				return invalido("dias de fechamento e vencimento do cartão %s devem estar entre 1 e 31", n)
 			}
+			nome := n
+			if nn := strings.TrimSpace(x.NovoNome); nn != "" {
+				nome = nn
+			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO cartao(nome, dia_fechamento, dia_vencimento, conta_id) VALUES (?, ?, ?, ?)`,
-				n, x.DiaFechamento, x.DiaVencimento, x.ContaID)
+				nome, x.DiaFechamento, x.DiaVencimento, x.ContaID)
 			if err != nil {
 				return err
 			}
@@ -321,7 +388,10 @@ func (s *Store) gravarCompras(ctx context.Context, tx *sql.Tx, p *Planilha, e Es
 	}
 	de, ate := p.primeiroMes(), p.ultimoMes()
 	for _, c := range cs {
-		k := cards[c.cartao]
+		k, ok := cards[c.cartao]
+		if !ok {
+			continue // cartão desconsiderado
+		}
 		ps := c.parcelasFinais(de, ate)
 		if len(ps) == 0 {
 			continue

@@ -236,10 +236,10 @@
   .sem-pad { padding: 0; overflow: hidden; gap: 0; }
   .sub { display: block; font-size: 12px; font-weight: 400; color: var(--texto-3); }
   .inativa td, .inativa th { color: var(--texto-3); }
-  .sel td, .sel th { background: #f3f6fb; }
-  .tag { font-size: 12px; color: var(--texto-2); background: #eef1f5; padding: 3px 8px; border-radius: 2px; }
-  .tag.ok { color: #1d6b3a; background: #e6f2ea; }
-  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: #fff; width: 100%; box-sizing: border-box; }
+  .sel td, .sel th { background: var(--selecao); }
+  .tag { font-size: 12px; color: var(--texto-2); background: var(--realce); padding: 3px 8px; border-radius: 2px; }
+  .tag.ok { color: var(--ok-texto); background: var(--ok-fundo); }
+  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: var(--superficie); width: 100%; box-sizing: border-box; }
   .par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
   .ate { display: flex; align-items: center; gap: 10px; min-height: 40px; }

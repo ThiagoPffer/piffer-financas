@@ -151,7 +151,7 @@
   .rot { font-size: 13px; color: var(--menu-texto-2); }
   .val { font-size: 22px; margin-top: 4px; }
   .mini { font-size: 12px; color: #8fa3c4; }
-  .aviso { display: flex; gap: 12px; align-items: center; background: #fff; border: 1px solid var(--borda); border-radius: 4px; padding: 12px 16px; font-size: 14px; flex-wrap: wrap; }
+  .aviso { display: flex; gap: 12px; align-items: center; background: var(--superficie); border: 1px solid var(--borda); border-radius: 4px; padding: 12px 16px; font-size: 14px; flex-wrap: wrap; }
   .aviso strong { font-weight: 500; }
   .aviso .btn.link { margin-left: auto; font-size: 14px; }
   .ponto { width: 8px; height: 8px; border-radius: 50%; background: #c98a1b; }

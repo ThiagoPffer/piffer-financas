@@ -167,7 +167,7 @@
   .duas { display: flex; gap: 24px; flex-wrap: wrap; padding: 12px 0; }
   .form { flex: 1 1 320px; display: flex; flex-direction: column; gap: 14px; }
   .previa { flex: 1 1 300px; display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; }
-  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: #fff; }
+  .inp { height: 40px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 10px; font-size: 14px; background: var(--superficie); }
   .par { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .contador { display: flex; align-items: center; gap: 10px; }
   .contador .btn { min-width: 40px; padding: 0; }

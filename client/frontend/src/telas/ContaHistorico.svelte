@@ -260,7 +260,7 @@
   .titulo { padding: 14px 16px 10px; }
   .mais { padding: 12px 16px; font-size: 13px; color: var(--texto-3); }
   .vazio { color: var(--texto-3); font-size: 13px; }
-  .caixa { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font-size: 14px; background: #fff; }
+  .caixa { height: 36px; border: 1px solid var(--borda-campo); border-radius: 2px; padding: 0 8px; font-size: 14px; background: var(--superficie); }
   .valor { text-align: right; width: 140px; }
   .edicao .linha { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
   .edicao .linha > div { flex: 1 1 200px; }

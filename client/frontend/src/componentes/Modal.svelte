@@ -38,9 +38,9 @@
 
 <style>
   .fundo { position: fixed; inset: 0; background: rgba(10, 31, 68, .45); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10; }
-  .caixa { width: 100%; max-height: 100%; background: #fff; border-radius: 4px; box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+  .caixa { width: 100%; max-height: 100%; background: var(--superficie); border-radius: 4px; box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; }
   .topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 22px 28px 16px; border-bottom: 1px solid var(--linha); }
-  h2 { margin: 0; font-size: 24px; font-weight: 400; color: var(--marinho); }
+  h2 { margin: 0; font-size: 24px; font-weight: 400; color: var(--titulo); }
   .corpo { padding: 8px 28px; overflow: auto; }
   .rodape { padding: 16px 28px 22px; border-top: 1px solid var(--linha); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 </style>

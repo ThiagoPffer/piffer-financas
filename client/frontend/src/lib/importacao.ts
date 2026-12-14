@@ -19,7 +19,7 @@ export interface PropDescricao {
   chave: string
   descricao: string
   bloco: 'movimentacao' | 'beneficio' | 'fatura' | 'cartao'
-  tipo: 'avulso' | 'recorrencia' | 'fatura' | 'parcela' | 'compra'
+  tipo: 'avulso' | 'recorrencia' | 'ignorar' | 'fatura' | 'parcela' | 'compra'
   cartao?: string
   parcelas?: number
   ocorrencias: number
