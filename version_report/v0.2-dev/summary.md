@@ -33,9 +33,15 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 ### Aplicativo móvel
 - App de celular reaproveitando o front Svelte (ex.: Capacitor) e a mesma API; certificado próprio por dispositivo. Telas derivadas dos wireframes do desktop.
 
+### Integração com o Google Sheets
+- Sincronização nas duas direções com a planilha real: lançamentos feitos no Sheets entram no sistema e vice-versa.
+
+### Planejamento financeiro
+- Teto de gastos (por mês e por descrição/categoria) com alerta ao se aproximar do limite.
+- Projeção de gastos com base nos meses anteriores, somada às parcelas e recorrências já comprometidas.
+
 ### Outras
 - 2FA (TOTP) no login.
 - Categorias e relatórios.
 - Conciliação entre saldos e fluxo.
 - Importação de extratos (OFX).
-- Projeção dos meses seguintes com parcelas já comprometidas.
