@@ -11,20 +11,28 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 - Login com situação do servidor em destaque; menu fixo; hover nas listas; excluir no fluxo mensal; modo escuro.
 - implementada (FIN-0010)
 
-### FIN-0011 — Implantação e validação em uso real
+### FIN-0011 — Leitura da planilha real
+- Layout por ano: meses localizados pelo nome (2 ou 3 colunas por mês), anos sem título de bloco, bloco "Plano orçamentário" ignorado.
+- Histórico de saldos da aba Saldos ("dd/mm/aaaa: R$ x"); linha de fatura que aponta para um item do detalhamento.
+- implementada (FIN-0011)
+
+### FIN-0012 — Sincronização com o Google Sheets
+- Leitura periódica da planilha "Finanças (cloud)" pela API, usando o leitor da FIN-0011; escrita no Sheets numa etapa seguinte.
+
+### FIN-0013 — Implantação e validação em uso real
 - Subir na VPS seguindo `deploy/README.md`; emitir certificado do PC Windows.
 - Testar o `.exe` num Windows real (instalação do `.p12`, Gerenciador de Credenciais).
 - Importar a planilha real e conferir os TOTAIS de todos os anos.
 
-### FIN-0012 — Dispositivos e certificados no cliente
+### FIN-0014 — Dispositivos e certificados no cliente
 - Lista de dispositivos em Configurações (emitidos, último acesso, revogados).
 - Aviso de certificado perto do vencimento.
 
-### FIN-0013 — Deploy automatizado
+### FIN-0015 — Deploy automatizado
 - Publicar a imagem pelo CI (GHCR) e atualizar a VPS com um comando.
 - Verificação da cópia externa do backup (rclone) com alerta em caso de falha.
 
-### FIN-0014 — Ajustes de importação e recorrências
+### FIN-0016 — Ajustes de importação e recorrências
 - Dia do lançamento recorrente vindo da planilha (hoje usa o dia padrão).
 - Revisar sugestões de recorrência após a importação (aceitar/descartar em lote).
 
@@ -33,8 +41,8 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 ### Aplicativo móvel
 - App de celular reaproveitando o front Svelte (ex.: Capacitor) e a mesma API; certificado próprio por dispositivo. Telas derivadas dos wireframes do desktop.
 
-### Integração com o Google Sheets
-- Sincronização nas duas direções com a planilha real: lançamentos feitos no Sheets entram no sistema e vice-versa.
+### Integração com o Google Sheets (escrita)
+- Completar a sincronização nas duas direções: o que for lançado no sistema também vai para o Sheets.
 
 ### Planejamento financeiro
 - Teto de gastos (por mês e por descrição/categoria) com alerta ao se aproximar do limite.

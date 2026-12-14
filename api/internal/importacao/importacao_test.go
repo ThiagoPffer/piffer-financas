@@ -364,3 +364,110 @@ func TestImportarCartaoIgnoradoERenomeado(t *testing.T) {
 		t.Fatal("conta inexistente deveria falhar")
 	}
 }
+
+// Layouts da planilha real: anos sem título de bloco (2 colunas por mês) e anos
+// com coluna de marcação antes de cada mês e bloco "Plano orçamentário".
+func TestLerLayoutsPorAno(t *testing.T) {
+	f := excelize.NewFile()
+	f.SetSheetName("Sheet1", "Saldos")
+	set := func(aba, c string, v any) {
+		if err := f.SetCellValue(aba, c, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("Saldos", "A1", "Total líquido")
+	set("Saldos", "B1", "Inter")
+	set("Saldos", "B2", 0.3)
+	set("Saldos", "B4", "13/07/2026: R$ 4,10")
+	set("Saldos", "B5", "25/08/2026: R$ 1.002,20")
+	set("Saldos", "B6", "texto qualquer")
+	set("Saldos", "A8", "Dólar - cot.")
+	set("Saldos", "B8", "Inter (dólar)")
+	set("Saldos", "B9", 172.1)
+	set("Saldos", "B11", "01/12/2026: $172,10")
+
+	// 2023: começa em agosto, sem títulos; fatura sem detalhamento.
+	f.NewSheet("Fluxo 2023")
+	set("Fluxo 2023", "A1", "Agosto")
+	set("Fluxo 2023", "A2", "Quantia total")
+	set("Fluxo 2023", "B2", 5979.34)
+	set("Fluxo 2023", "A3", "Fatura C6")
+	set("Fluxo 2023", "B3", -622.71)
+	set("Fluxo 2023", "A10", "TOTAL")
+	set("Fluxo 2023", "B10", 5356.63)
+	set("Fluxo 2023", "A11", "ACUMULADO")
+	set("Fluxo 2023", "B11", 5356.63)
+
+	// 2026: marcação | descrição | valor por mês.
+	a := "Fluxo 2026"
+	f.NewSheet(a)
+	set(a, "B1", "Janeiro")
+	set(a, "B2", "Plano orçamentário")
+	set(a, "B3", "Orçamento")
+	set(a, "C3", 500)
+	set(a, "B4", "Bolsa 1/2")
+	set(a, "C4", -125.9)
+	set(a, "B6", "VA/VR")
+	set(a, "B7", "Recarga alelo")
+	set(a, "C7", 1666.63)
+	set(a, "B8", "TOTAL")
+	set(a, "C8", 1666.63)
+	set(a, "B10", "Movimentações financeiras")
+	set(a, "A11", true)
+	set(a, "B11", "Salário")
+	set(a, "C11", 2127.18)
+	set(a, "A12", true)
+	set(a, "B12", "Fatura Itaú GPA")
+	set(a, "C12", -50)
+	f.SetCellFormula(a, "C12", "C21") // aponta para um item, não para o TOTAL
+	set(a, "B15", "TOTAL")
+	set(a, "C15", 2077.18)
+	set(a, "B16", "SALDO")
+	set(a, "C16", 9000)
+	set(a, "B19", "Fatura itaú - detalhamento")
+	set(a, "B20", "TOTAL")
+	set(a, "C20", -80)
+	set(a, "B21", "Gasolina")
+	set(a, "C21", -50)
+	set(a, "B22", "Spotify")
+	set(a, "C22", -30)
+	set(a, "E1", "Fevereiro")
+	set(a, "E10", "Movimentações financeiras")
+	set(a, "D11", true)
+	set(a, "E11", "Salário")
+	set(a, "F11", 2556.77)
+	set(a, "E15", "TOTAL")
+	set(a, "F15", 2556.77)
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Ler(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Contas) != 2 || len(p.Contas[0].Historico) != 2 || p.Contas[0].Historico[1] != (SaldoPlanilha{"2026-08-25", 100220}) ||
+		len(p.Contas[1].Historico) != 1 || p.Contas[1].Historico[0].Valor != 17210 {
+		t.Fatalf("contas = %+v", p.Contas)
+	}
+	if len(p.Meses) != 3 || p.Meses[0].Competencia != "2023-08" || p.Meses[1].Competencia != "2026-01" || p.Meses[2].Competencia != "2026-02" {
+		t.Fatalf("meses = %+v", p.Meses)
+	}
+	ago := p.Meses[0]
+	if len(ago.Movimentacao) != 2 || ago.Movimentacao[1].Descricao != "Fatura C6" {
+		t.Fatalf("2023 sem títulos: %+v", ago.Movimentacao)
+	}
+	jan := p.Meses[1]
+	if len(jan.Movimentacao) != 1 || jan.Movimentacao[0].Descricao != "Salário" || len(jan.Beneficio) != 1 {
+		t.Fatalf("2026 jan (plano orçamentário fora): mov %+v va %+v", jan.Movimentacao, jan.Beneficio)
+	}
+	if len(jan.Faturas) != 1 || jan.Faturas[0].Linha != "Fatura Itaú GPA" || jan.Faturas[0].Total != -8000 {
+		t.Fatalf("fatura ligada pelo item: %+v", jan.Faturas)
+	}
+	if len(p.Meses[2].Movimentacao) != 1 || p.Meses[2].Movimentacao[0].Valor != 255677 {
+		t.Fatalf("fevereiro: %+v", p.Meses[2].Movimentacao)
+	}
+	if !strings.Contains(strings.Join(p.Avisos, "|"), "aponta para um item do detalhamento") {
+		t.Fatalf("avisos: %v", p.Avisos)
+	}
+}

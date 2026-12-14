@@ -96,7 +96,7 @@
     return {
       ...analise.contadores,
       contas: analise.contas.filter((c) => importar[c.nome]).length,
-      saldos: analise.contas.filter((c) => importar[c.nome]).length,
+      saldos: analise.contas.filter((c) => importar[c.nome]).reduce((n, c) => n + 1 + (c.historico ?? 0), 0),
       lancamentos: analise.contadores.lancamentos - fora,
       compras: analise.contadores.compras - ign,
       recorrencias: analise.descricoes.filter((d) => d.tipo === 'recorrencia').length,
@@ -192,7 +192,7 @@
         {#each analise.contas as c (c.nome)}
           <tr>
             <td><input type="checkbox" aria-label={`Importar ${c.nome}`} bind:checked={importar[c.nome]} /></td>
-            <th scope="row">{c.nome}</th>
+            <th scope="row">{c.nome}{#if c.historico}<span class="sub">{`+ ${c.historico} ${c.historico === 1 ? 'registro antigo' : 'registros antigos'}`}</span>{/if}</th>
             <td>
               {#if c.conta_id}<span class="nota">{nomeTipoConta[c.tipo]}</span>{:else}
                 <select class="inp" aria-label={`Tipo de ${c.nome}`} bind:value={c.tipo}>

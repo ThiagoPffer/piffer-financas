@@ -56,6 +56,8 @@ type PropConta struct {
 	Moeda   string `json:"moeda"`
 	Saldo   int64  `json:"saldo"`
 	ContaID *int64 `json:"conta_id"` // conta já cadastrada com o mesmo nome
+	// Historico é quantos registros antigos ("dd/mm/aaaa: R$ x") a aba Saldos tem para a conta.
+	Historico int `json:"historico"`
 }
 
 type PropCartao struct {
@@ -184,10 +186,10 @@ func (s *Store) Analisar(ctx context.Context, dados []byte) (Analise, error) {
 		if err != nil {
 			return Analise{}, err
 		}
-		a.Contas = append(a.Contas, PropConta{Nome: c.Nome, Tipo: tipo, Moeda: moeda, Saldo: c.Saldo, ContaID: id})
+		a.Contas = append(a.Contas, PropConta{Nome: c.Nome, Tipo: tipo, Moeda: moeda, Saldo: c.Saldo, ContaID: id, Historico: len(c.Historico)})
+		a.Contadores.Saldos += 1 + len(c.Historico)
 	}
 	a.Contadores.Contas = len(a.Contas)
-	a.Contadores.Saldos = len(a.Contas)
 
 	// Benefício: conta de benefício existente, senão uma nova "VA/VR".
 	a.Beneficio.Nome = "VA/VR"

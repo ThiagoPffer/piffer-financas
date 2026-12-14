@@ -142,6 +142,17 @@ func (s *Store) gravarContas(ctx context.Context, tx *sql.Tx, p *Planilha, e Esc
 			return err
 		}
 		r.Saldos++
+		// Histórico da aba Saldos ("dd/mm/aaaa: R$ x"); a data dos saldos atuais prevalece.
+		for _, h := range c.Historico {
+			if h.Data == e.DataSaldos {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO saldo(conta_id, data, valor, origem) VALUES (?, ?, ?, 'importado')
+				ON CONFLICT(conta_id, data) DO UPDATE SET valor = excluded.valor, origem = 'importado'`, *id, h.Data, h.Valor); err != nil {
+				return err
+			}
+			r.Saldos++
+		}
 	}
 	return nil
 }
