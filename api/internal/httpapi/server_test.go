@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/importacao"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/sincronizacao"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,7 +36,9 @@ func newTestServer(t *testing.T) *httptest.Server {
 	}
 	cot := cotacao.New(conn)
 	cot.BaseURL = "http://127.0.0.1:1" // sem rede nos testes
-	s := &Server{DB: conn, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: a, Contas: contas.New(conn), Cotacao: cot, Fluxo: fluxo.New(conn)}
+	fl := fluxo.New(conn)
+	s := &Server{DB: conn, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Auth: a, Contas: contas.New(conn), Cotacao: cot, Fluxo: fl,
+		Sinc: sincronizacao.New(conn, importacao.New(conn, fl), nil, "", 0)}
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return ts

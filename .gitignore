@@ -7,3 +7,4 @@ data/
 # VPS: chaves da CA, .p12 emitidos e cópias do banco nunca vão para o git
 /pki/
 /backup/
+/segredos/

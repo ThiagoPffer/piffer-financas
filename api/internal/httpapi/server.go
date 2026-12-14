@@ -13,6 +13,7 @@ import (
 	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/sincronizacao"
 )
 
 // Version é preenchida no build (-ldflags "-X .../httpapi.Version=...").
@@ -28,6 +29,8 @@ type Server struct {
 	Fluxo   *fluxo.Store
 	// Backup pode ser nil (sem backup configurado).
 	Backup *backup.Servico
+	// Sinc pode ser nil (testes antigos); sem credenciais, fica indisponível.
+	Sinc *sincronizacao.Servico
 	// ExigirMTLS: só aceita requisições com certificado validado pelo nginx.
 	ExigirMTLS bool
 }
@@ -49,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 	s.rotasRecorrencias(mux)
 	s.rotasImportacao(mux)
 	s.rotasBackup(mux)
+	s.rotasSincronizacao(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")
 	})

@@ -12,11 +12,16 @@ services:
       FIN_EXIGIR_MTLS: "true"
       FIN_BACKUP_HORA: "03:00"
       FIN_BACKUP_MANTER: "14"
+      # Sincronização com o Google Sheets: JSON da conta de serviço em ./segredos (ver deploy/README.md).
+      # Sem o arquivo, a API sobe normalmente e a sincronização fica desativada.
+      FIN_GOOGLE_CREDENCIAIS: ${FIN_GOOGLE_CREDENCIAIS:-}
+      FIN_SHEETS_INTERVALO: ${FIN_SHEETS_INTERVALO:-15m}
     volumes:
       - fin-data:/data
       # ca.crt e crl.pem são lidos pelo nginx do host; backups são copiados para fora pelo cron do host.
       - ./pki:/pki
       - ./backup:/backup
+      - ./segredos:/segredos:ro
     ports:
       - "127.0.0.1:${FIN_PORTA:-8081}:8080"
 

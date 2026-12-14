@@ -63,6 +63,12 @@ func (s *Server) importar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Log.Info("importacao", "lancamentos", res.Lancamentos, "compras", res.Compras, "divergencias", len(res.Divergencias))
+	// As escolhas valem para as próximas sincronizações com o Google Sheets.
+	if s.Sinc != nil {
+		if err := s.Sinc.SalvarEscolhas(r.Context(), p.Escolhas); err != nil {
+			s.Log.Error("salvar escolhas da sincronização", "err", err)
+		}
+	}
 	WriteJSON(w, http.StatusCreated, res)
 }
 

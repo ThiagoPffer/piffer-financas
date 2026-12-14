@@ -21,6 +21,9 @@ import (
 	"github.com/ThiagoPffer/piffer-financas/api/internal/db"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/httpapi"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/importacao"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/sheets"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/sincronizacao"
 )
 
 // subcomandos rodam e saem, sem subir o servidor.
@@ -76,6 +79,18 @@ func run() error {
 
 	bk := backup.New(conn, cfg.BackupDir, cfg.BackupManter)
 	go bk.Agendar(ctx, cfg.BackupHora, cfg.BackupMinuto, log)
+	fl := fluxo.New(conn)
+	var fonte sincronizacao.Fonte
+	email := ""
+	if cfg.GoogleCredenciais != "" {
+		cred, err := sheets.LerCredenciais(cfg.GoogleCredenciais)
+		if err != nil {
+			return err
+		}
+		fonte, email = sheets.Novo(cred), cred.Email
+	}
+	sinc := sincronizacao.New(conn, importacao.New(conn, fl), fonte, email, cfg.SheetsIntervalo)
+	go sinc.Agendar(ctx, log)
 	if !cfg.ExigirMTLS {
 		log.Warn("FIN_EXIGIR_MTLS desligado: a API aceita requisições sem certificado de dispositivo")
 	}
@@ -84,8 +99,8 @@ func run() error {
 		Addr: cfg.Addr,
 		Handler: (&httpapi.Server{
 			DB: conn, Log: log, Auth: auth.New(conn),
-			Contas: contas.New(conn), Cotacao: cotacao.New(conn), Fluxo: fluxo.New(conn),
-			Backup: bk, ExigirMTLS: cfg.ExigirMTLS,
+			Contas: contas.New(conn), Cotacao: cotacao.New(conn), Fluxo: fl,
+			Backup: bk, ExigirMTLS: cfg.ExigirMTLS, Sinc: sinc,
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
