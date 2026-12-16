@@ -22,6 +22,7 @@ import (
 	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/httpapi"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/importacao"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/pki"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/sheets"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/sincronizacao"
 )
@@ -100,7 +101,7 @@ func run() error {
 		Handler: (&httpapi.Server{
 			DB: conn, Log: log, Auth: auth.New(conn),
 			Contas: contas.New(conn), Cotacao: cotacao.New(conn), Fluxo: fl,
-			Backup: bk, ExigirMTLS: cfg.ExigirMTLS, Sinc: sinc,
+			Backup: bk, ExigirMTLS: cfg.ExigirMTLS, Sinc: sinc, PKI: pki.New(cfg.PKIDir, conn),
 		}).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,

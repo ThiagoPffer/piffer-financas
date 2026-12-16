@@ -6,6 +6,8 @@
   import type { Cotacao } from '../lib/contas'
   import { salvarTema, temaSalvo, type Tema } from '../lib/tema'
   import SincronizacaoSheets from '../componentes/SincronizacaoSheets.svelte'
+  import Dispositivos from '../componentes/Dispositivos.svelte'
+  import { avisoCertificado } from '../lib/dispositivos'
 
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
@@ -157,6 +159,8 @@
     }
   }
 
+  const avisoCert = $derived(avisoCertificado(status?.certificado?.not_after))
+
   const situacaoServidor = $derived.by(() => {
     const s = status?.servidor
     if (!s) return '—'
@@ -200,6 +204,7 @@
       <div class="kv"><span>Certificado</span><strong>{status?.cert_erro ? 'inválido' : 'não instalado'}</strong></div>
     {/if}
     {#if status?.cert_erro}<div class="erro">{status.cert_erro}</div>{/if}
+    {#if avisoCert}<div class="aviso-cert" class:vencido={avisoCert.vencido} role="status">{avisoCert.texto}</div>{/if}
     <form class="form" onsubmit={importarCert}>
       <div class="acoes">
         <button class="btn" type="button" onclick={escolherCert}>Importar certificado (.p12)</button>
@@ -211,7 +216,7 @@
       {/if}
     </form>
     {#if msgCert}<div class={msgCert.ok ? 'sucesso' : 'erro'} role="status">{msgCert.texto}</div>{/if}
-    <div class="nota">Emissão e revogação de certificados são feitas na VPS. Aqui só se instala o certificado recebido. A senha do certificado fica no Gerenciador de Credenciais do Windows.</div>
+    <div class="nota">A emissão de certificados é feita na VPS. Aqui só se instala o certificado recebido. A senha do certificado fica no Gerenciador de Credenciais do Windows.</div>
   </section>
 
   <section class="card">
@@ -235,6 +240,8 @@
     {#if msgServidor}<div class={msgServidor.ok ? 'sucesso' : 'erro'} role="status">{msgServidor.texto}</div>{/if}
     {#if msgBackup}<div class={msgBackup.ok ? 'sucesso' : 'erro'} role="status">{msgBackup.texto}</div>{/if}
   </section>
+
+  {#if me}<Dispositivos />{/if}
 
   {#if me}<SincronizacaoSheets />{/if}
 
@@ -266,4 +273,6 @@
   .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
   .arquivo { font-size: 13px; color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
   .off { color: var(--erro); }
+  .aviso-cert { font-size: 13px; color: var(--alerta); background: var(--aviso-fundo); padding: 10px 12px; border-radius: 2px; }
+  .aviso-cert.vencido { color: var(--erro); }
 </style>

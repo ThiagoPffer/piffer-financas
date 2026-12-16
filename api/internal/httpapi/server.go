@@ -13,6 +13,7 @@ import (
 	"github.com/ThiagoPffer/piffer-financas/api/internal/contas"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/cotacao"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/fluxo"
+	"github.com/ThiagoPffer/piffer-financas/api/internal/pki"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/sincronizacao"
 )
 
@@ -31,6 +32,8 @@ type Server struct {
 	Backup *backup.Servico
 	// Sinc pode ser nil (testes antigos); sem credenciais, fica indisponível.
 	Sinc *sincronizacao.Servico
+	// PKI pode ser nil (testes); lista e revoga certificados de dispositivo.
+	PKI *pki.PKI
 	// ExigirMTLS: só aceita requisições com certificado validado pelo nginx.
 	ExigirMTLS bool
 }
@@ -52,6 +55,7 @@ func (s *Server) Handler() http.Handler {
 	s.rotasRecorrencias(mux)
 	s.rotasImportacao(mux)
 	s.rotasBackup(mux)
+	s.rotasDispositivos(mux)
 	s.rotasSincronizacao(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "rota não encontrada")

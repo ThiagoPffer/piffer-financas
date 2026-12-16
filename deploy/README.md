@@ -32,6 +32,8 @@ sudo docker compose exec api api pki revogar -nome notebook-thiago  # a API recu
 sudo nginx -s reload                                                 # o nginx passa a recusar no handshake
 ```
 
+No cliente, **Configurações > Dispositivos** lista os certificados com o último acesso e permite revogar outro dispositivo (depois, `sudo nginx -s reload` na VPS). O cliente avisa quando o certificado deste dispositivo vence em 30 dias ou menos.
+
 O `.p12` fica em `/srv/piffer-financas/pki/emitidos/`. Leve-o ao dispositivo (pendrive, scp) e importe em **Configurações > Este dispositivo**, com a senha mostrada na emissão. Apague o `.p12` da VPS depois de instalar.
 
 `ca.key` nunca sai da VPS. Faça cópia dela junto com o backup off-site: sem ela, é preciso emitir todos os certificados de novo.

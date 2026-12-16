@@ -33,6 +33,7 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 ### FIN-0015 — Dispositivos e certificados no cliente
 - Lista de dispositivos em Configurações (emitidos, último acesso, revogados).
 - Aviso de certificado perto do vencimento.
+- implementada (FIN-0015)
 
 ### FIN-0016 — Deploy automatizado
 - Publicar a imagem pelo CI (GHCR) e atualizar a VPS com um comando.
