@@ -87,6 +87,9 @@ type PropDescricao struct {
 	Variavel    bool   `json:"variavel"`
 	Sugerida    bool   `json:"sugerida"`
 	ContaID     *int64 `json:"conta_id"`
+	// Dia proposto para a recorrência: o das datas "(dd/mm)" da planilha, senão DiaRecorrencia.
+	Dia         int  `json:"dia,omitempty"`
+	DiaPlanilha bool `json:"dia_planilha,omitempty"`
 }
 
 type Contadores struct {
@@ -134,6 +137,20 @@ type EscDescricao struct {
 	Tipo      string `json:"tipo"` // avulso, recorrencia ou ignorar
 	ContaID   *int64 `json:"conta_id"`
 	ContaNome string `json:"conta_nome"` // conta criada nesta importação
+	// Dia do mês da recorrência (1 a 31); 0 = o da planilha ou DiaRecorrencia.
+	Dia int `json:"dia,omitempty"`
+}
+
+// RecImportada é uma recorrência criada pela importação, para revisão no assistente.
+type RecImportada struct {
+	ID        int64  `json:"id"`
+	Chave     string `json:"chave"`
+	Descricao string `json:"descricao"`
+	Valor     int64  `json:"valor"`
+	Dia       int    `json:"dia"`
+	Inicio    string `json:"inicio"`
+	Meses     int    `json:"meses"` // meses seguidos na planilha
+	Variavel  bool   `json:"variavel"`
 }
 
 // Resultado resume o que foi gravado e confere o TOTAL de cada mês com a planilha.
@@ -144,6 +161,8 @@ type Resultado struct {
 	MesesConferidos int           `json:"meses_conferidos"`
 	Divergencias    []Divergencia `json:"divergencias"`
 	Avisos          []string      `json:"avisos"`
+	// RecorrenciasCriadas lista as recorrências criadas, para aceitar ou descartar em lote.
+	RecorrenciasCriadas []RecImportada `json:"recorrencias_criadas"`
 	// HistoricoID é o registro da importação no histórico.
 	HistoricoID int64 `json:"historico_id"`
 }
@@ -210,7 +229,10 @@ func (s *Store) Analisar(ctx context.Context, dados []byte) (Analise, error) {
 	ultimo := p.ultimoMes()
 	for _, d := range p.descricoes() {
 		pd := PropDescricao{Chave: d.chave, Descricao: d.texto, Bloco: d.bloco, Tipo: "avulso", Ocorrencias: d.ocorr,
-			UltimoValor: d.ultimoValor(), Variavel: d.variavel(), Sugerida: d.sugerida(ultimo)}
+			UltimoValor: d.ultimoValor(), Variavel: d.variavel(), Sugerida: d.sugerida(ultimo), Dia: DiaRecorrencia}
+		if dp := d.diaPlanilha(); dp > 0 {
+			pd.Dia, pd.DiaPlanilha = dp, true
+		}
 		if pd.Sugerida {
 			pd.Tipo = "recorrencia"
 			a.Contadores.Recorrencias++
@@ -303,7 +325,7 @@ func EscolhasPadrao(a Analise) Escolhas {
 	}
 	for _, d := range a.Descricoes {
 		if d.Bloco == BlocoMov || d.Bloco == BlocoBeneficio {
-			e.Descricoes = append(e.Descricoes, EscDescricao{Chave: d.Chave, Tipo: d.Tipo, ContaID: d.ContaID})
+			e.Descricoes = append(e.Descricoes, EscDescricao{Chave: d.Chave, Tipo: d.Tipo, ContaID: d.ContaID, Dia: d.Dia})
 		}
 	}
 	return e

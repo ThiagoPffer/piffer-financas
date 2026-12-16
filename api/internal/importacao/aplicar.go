@@ -53,7 +53,7 @@ func (s *Store) Importar(ctx context.Context, dados []byte, e Escolhas) (Resulta
 		return Resultado{}, err
 	}
 	defer tx.Rollback()
-	var r Resultado
+	r := Resultado{RecorrenciasCriadas: []RecImportada{}}
 	if e.Substituir {
 		for _, q := range []string{
 			`DELETE FROM lancamento WHERE recorrencia_id IN (SELECT id FROM recorrencia WHERE importada = 1)`,
@@ -250,6 +250,7 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 		id    int64
 		meses map[string]bool
 		valor int64
+		dia   int
 	}
 	recs := map[string]*rec{}
 	contaDe := func(d *descricao) *int64 {
@@ -285,21 +286,33 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 			fim = fimSeq
 		}
 		valor := d.valores[fimSeq]
+		dia := DiaRecorrencia
+		if dp := d.diaPlanilha(); dp > 0 {
+			dia = dp
+		}
+		if x, ok := esc[d.chave]; ok && x.Dia != 0 {
+			if x.Dia < 1 || x.Dia > 31 {
+				return invalido("dia inválido para %s: %d (use 1 a 31)", d.texto, x.Dia)
+			}
+			dia = x.Dia
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO recorrencia(inicio, fim, gerar_desde, importada) VALUES (?, ?, ?, 1)`, inicio, fim, inicio)
 		if err != nil {
 			return err
 		}
 		id, _ := res.LastInsertId()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO recorrencia_versao(recorrencia_id, a_partir_de, descricao, valor, conta_id, dia, variavel)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, inicio, d.texto, valor, contaDe(d), DiaRecorrencia, d.variavel()); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, inicio, d.texto, valor, contaDe(d), dia, d.variavel()); err != nil {
 			return err
 		}
-		x := &rec{id: id, meses: map[string]bool{}, valor: valor}
+		x := &rec{id: id, meses: map[string]bool{}, valor: valor, dia: dia}
 		for _, m := range d.sequencia {
 			x.meses[m] = true
 		}
 		recs[d.chave] = x
 		r.Recorrencias++
+		r.RecorrenciasCriadas = append(r.RecorrenciasCriadas, RecImportada{ID: id, Chave: d.chave, Descricao: d.texto, Valor: valor,
+			Dia: dia, Inicio: inicio, Meses: len(d.sequencia), Variavel: d.variavel()})
 	}
 	idx := map[string]*descricao{}
 	for _, d := range descs {
@@ -314,7 +327,13 @@ func (s *Store) gravarLancamentos(ctx context.Context, tx *sql.Tx, p *Planilha, 
 		}
 		data := it.Data
 		if data == "" {
-			data = dataNoMes(comp, DiaRecorrencia)
+			dia := DiaRecorrencia
+			if d != nil {
+				if x, ok := recs[d.chave]; ok {
+					dia = x.dia
+				}
+			}
+			data = dataNoMes(comp, dia)
 		}
 		var recID, recMes any
 		ajustado := false

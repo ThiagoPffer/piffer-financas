@@ -4,9 +4,10 @@
   import type { Conta } from '../lib/contas'
   import { fmtMoeda, fmtNum } from '../lib/dinheiro'
   import { fmtCompetencia } from '../lib/fluxo'
-  import { nomeTipoConta, type Analise, type PropDescricao, type Resultado } from '../lib/importacao'
+  import { aplicarRevisao, nomeTipoConta, type Analise, type EscDescricao, type PropDescricao, type Resultado, type Revisao } from '../lib/importacao'
   import HistoricoImportacoes from '../componentes/HistoricoImportacoes.svelte'
   import ResultadoImportacao from '../componentes/ResultadoImportacao.svelte'
+  import RevisarRecorrencias from '../componentes/RevisarRecorrencias.svelte'
 
   let { onfluxo }: { onfluxo: (competencia: string) => void } = $props()
 
@@ -22,6 +23,10 @@
   let ocupado = $state(false)
   let substituir = $state(false)
   let resultado = $state<Resultado | null>(null)
+  // Último pedido enviado (reaproveitado na revisão das recorrências).
+  let pedido = $state<{ descricoes: EscDescricao[]; [k: string]: unknown } | null>(null)
+  let revisando = $state(false)
+  let msgRevisao = $state('')
   let verTodas = $state(false)
   let filtro = $state<'todas' | 'recorrencia' | 'avulso' | 'cartao' | 'ignorar'>('todas')
   // Conta escolhida por cartão/descrição: "id:N" (já cadastrada), "nome:X" (criada nesta importação) ou "".
@@ -122,7 +127,7 @@
     erro = ''
     ocupado = true
     try {
-      resultado = await api.req<Resultado>('POST', '/api/importacao', {
+      pedido = {
         arquivo: planilha.base64,
         nome_arquivo: planilha.nome,
         data_saldos: analise.data_saldos,
@@ -140,12 +145,35 @@
           .filter((d) => d.bloco === 'movimentacao' || d.bloco === 'beneficio')
           .map((d) => ({ chave: d.chave, tipo: d.tipo, ...(d.bloco === 'movimentacao' ? conta(contaDesc[d.chave] ?? '') : { conta_id: null, conta_nome: '' }) })),
         substituir,
-      })
+      }
+      resultado = await api.req<Resultado>('POST', '/api/importacao', pedido)
+      msgRevisao = ''
       passo = 3
     } catch (e) {
       erro = erroApi(e).message
     }
     ocupado = false
+  }
+
+  // Revisão das recorrências: reaplica a mesma importação com as escolhas revistas
+  // (substitui só o que veio dela; as escolhas valem também para a sincronização).
+  async function aplicarRevisaoRec(rev: Record<string, Revisao>) {
+    if (!pedido || !resultado?.recorrencias_criadas) return
+    const r = aplicarRevisao(pedido.descricoes, resultado.recorrencias_criadas, rev)
+    if (!r.mudou) return
+    erro = ''
+    revisando = true
+    try {
+      const novo = { ...pedido, descricoes: r.descricoes, substituir: true }
+      const res = await api.req<Resultado>('POST', '/api/importacao', novo)
+      const antes = resultado.recorrencias_criadas.length
+      pedido = novo
+      resultado = res
+      msgRevisao = `Revisão aplicada: ${res.recorrencias_criadas?.length ?? 0} recorrências mantidas de ${antes}.`
+    } catch (e) {
+      erro = erroApi(e).message
+    }
+    revisando = false
   }
 
   function recomecar() {
@@ -361,6 +389,11 @@
   <div class="card">
     <div class="k">Importação concluída</div>
     <ResultadoImportacao {resultado} {onfluxo} />
+    {#if msgRevisao}<div class="sucesso" role="status">{msgRevisao}</div>{/if}
+    {#if erro}<div class="erro" role="status">{erro}</div>{/if}
+    {#if resultado.recorrencias_criadas?.length}
+      <RevisarRecorrencias criadas={resultado.recorrencias_criadas} ocupado={revisando} onaplicar={aplicarRevisaoRec} />
+    {/if}
     <div class="rodape">
       {#if resultado.historico_id}<button class="btn" onclick={() => { historicoID = resultado!.historico_id ?? null; visao = 'historico' }}>Ver no histórico</button>{/if}
       <button class="btn" onclick={recomecar}>Importar outra</button>

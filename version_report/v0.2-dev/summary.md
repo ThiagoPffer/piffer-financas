@@ -42,6 +42,7 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 ### FIN-0017 — Ajustes de importação e recorrências
 - Dia do lançamento recorrente vindo da planilha (hoje usa o dia padrão).
 - Revisar sugestões de recorrência após a importação (aceitar/descartar em lote).
+- implementada (FIN-0017)
 
 ### FIN-0018 — Requisições repetidas no histórico da conta
 - Corrigir o laço reativo que fazia a tela de histórico chamar a API sem parar.
