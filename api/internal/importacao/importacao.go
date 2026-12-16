@@ -290,3 +290,21 @@ func maiorN(m map[int]int64) int {
 	}
 	return x
 }
+
+// EscolhasPadrao aceita a proposta da análise como está: todas as contas, cartões com
+// os dias propostos e cada descrição com o tipo sugerido.
+func EscolhasPadrao(a Analise) Escolhas {
+	e := Escolhas{DataSaldos: a.DataSaldos, Beneficio: a.Beneficio, Substituir: a.JaImportado}
+	for _, c := range a.Contas {
+		e.Contas = append(e.Contas, EscConta{Nome: c.Nome, Tipo: c.Tipo, Moeda: c.Moeda, Importar: true})
+	}
+	for _, c := range a.Cartoes {
+		e.Cartoes = append(e.Cartoes, EscCartao{Nome: c.Nome, DiaFechamento: c.DiaFechamento, DiaVencimento: c.DiaVencimento, ContaID: c.ContaID})
+	}
+	for _, d := range a.Descricoes {
+		if d.Bloco == BlocoMov || d.Bloco == BlocoBeneficio {
+			e.Descricoes = append(e.Descricoes, EscDescricao{Chave: d.Chave, Tipo: d.Tipo, ContaID: d.ContaID})
+		}
+	}
+	return e
+}

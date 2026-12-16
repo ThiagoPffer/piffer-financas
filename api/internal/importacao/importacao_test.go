@@ -484,3 +484,53 @@ func TestLerLayoutsPorAno(t *testing.T) {
 		t.Fatalf("avisos: %v", p.Avisos)
 	}
 }
+
+// Planilha real (jan/2024): linha "Acumulado" do ano anterior dentro do SUM do TOTAL.
+func TestLerAcumuladoDentroDoTotal(t *testing.T) {
+	f, err := excelize.OpenReader(bytes.NewReader(arquivoPadrao(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aba := "Fluxo 2026"
+	f.SetCellValue(aba, "A40", "Acumulado")
+	f.SetCellValue(aba, "B40", 4273)
+	f.SetCellValue(aba, "B49", 6564+4273-100.01-50) // TOTAL da planilha soma o acumulado
+	f.SetCellFormula(aba, "B49", "SUM(B11:B45)")
+	b, _ := f.WriteToBuffer()
+	s := novoStore(t)
+	r, err := s.Importar(context.Background(), b.Bytes(), Escolhas{Cartoes: []EscCartao{{Nome: "Cartão X", DiaFechamento: 3, DiaVencimento: 10}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Divergencias) != 0 {
+		t.Fatalf("divergências: %+v", r.Divergencias)
+	}
+	if !strings.Contains(strings.Join(r.Avisos, "|"), "2026-11: o TOTAL da planilha inclui 4273,00") {
+		t.Fatalf("avisos: %v", r.Avisos)
+	}
+}
+
+// Linha "Fatura X" digitada à mão (sem fórmula) com o mesmo valor do TOTAL do detalhamento.
+func TestLerFaturaSemFormula(t *testing.T) {
+	f, err := excelize.OpenReader(bytes.NewReader(arquivoPadrao(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aba := "Fluxo 2026"
+	f.SetCellFormula(aba, "B14", "") // Novembro: "Fatura Cartão X" passa a ser valor fixo
+	b, _ := f.WriteToBuffer()
+	p, err := Ler(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nov := p.Meses[0]
+	if nov.Faturas[0].Linha != "Fatura Cartão X" || len(nov.Movimentacao) != 3 {
+		t.Fatalf("fatura %+v, movimentação %+v", nov.Faturas[0], nov.Movimentacao)
+	}
+	// Valor diferente do TOTAL: continua lançamento comum.
+	f.SetCellValue(aba, "B14", -1)
+	b, _ = f.WriteToBuffer()
+	if p, _ = Ler(b.Bytes()); p.Meses[0].Faturas[0].Linha != "" || len(p.Meses[0].Movimentacao) != 4 {
+		t.Fatalf("valor diferente: %+v", p.Meses[0])
+	}
+}

@@ -72,6 +72,8 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 - `POST /api/importacao` — mesmo arquivo mais as escolhas (`data_saldos`, `contas`, `cartoes`, `beneficio`, `descricoes`, `substituir`). Grava tudo numa transação e confere o TOTAL de cada mês com a planilha. Reimportar exige `"substituir": true` (apaga só o que veio da importação anterior).
 - `GET /api/importacao/historico` e `GET /api/importacao/historico/{id}` — importações já feitas (pelo assistente ou pela sincronização), com contadores, divergências e avisos.
 - Linhas "Fatura X" que apontam para o TOTAL do detalhamento viram a linha calculada do cartão (cartão desconsiderado: vira lançamento comum); linhas totalizadoras (TOTAL, SALDO, DIFERENÇA, fórmulas de soma e o que vem depois do TOTAL) são ignoradas; itens "Descrição n/N" viram compras parceladas; descrições presentes nos últimos 3+ meses seguidos são sugeridas como recorrência.
+- `api conferir -arquivo planilha.xlsx` (ou `-planilha <link>` com `FIN_GOOGLE_CREDENCIAIS`): importa num banco temporário, com as escolhas propostas, e lista as divergências de TOTAL por ano. Não toca no banco da API.
+- Linha "Fatura X" digitada à mão (sem fórmula) com o mesmo valor do TOTAL do detalhamento é tratada como a linha da fatura. Linhas totalizadoras dentro do `SUM` do TOTAL (ex.: "Acumulado" do ano anterior) são descontadas na conferência.
 - Corpo de até 16 MB (no nginx, `client_max_body_size` precisa comportar isso).
 
 ### Backup e certificados

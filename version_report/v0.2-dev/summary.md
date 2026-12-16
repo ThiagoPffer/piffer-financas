@@ -29,6 +29,7 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 - Subir na VPS seguindo `deploy/README.md`; emitir certificado do PC Windows.
 - Testar o `.exe` num Windows real (instalação do `.p12`, Gerenciador de Credenciais).
 - Importar a planilha real e conferir os TOTAIS de todos os anos.
+- implementada (FIN-0014): conferência da planilha real (0 divergências), `api conferir` e roteiro de validação; subida na VPS e teste no Windows ficam com o Thiago.
 
 ### FIN-0015 — Dispositivos e certificados no cliente
 - Lista de dispositivos em Configurações (emitidos, último acesso, revogados).
