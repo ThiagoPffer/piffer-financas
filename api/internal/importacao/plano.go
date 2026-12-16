@@ -31,7 +31,8 @@ type descricao struct {
 	meses     []string // competências com ocorrência, em ordem (pode repetir)
 	valores   map[string]int64
 	ocorr     int
-	sequencia []string // meses seguidos que terminam na última ocorrência
+	sequencia []string    // meses seguidos que terminam na última ocorrência
+	dias      map[int]int // dia → ocorrências com data "(dd/mm)" na descrição
 }
 
 func chaveDesc(bloco, texto string) string { return bloco + ":" + chave(texto) }
@@ -44,11 +45,16 @@ func (p *Planilha) descricoes() []*descricao {
 		k := chaveDesc(bloco, it.Descricao)
 		d, ok := idx[k]
 		if !ok {
-			d = &descricao{chave: k, bloco: bloco, texto: it.Descricao, valores: map[string]int64{}}
+			d = &descricao{chave: k, bloco: bloco, texto: it.Descricao, valores: map[string]int64{}, dias: map[int]int{}}
 			idx[k] = d
 			ordem = append(ordem, d)
 		}
 		d.ocorr++
+		if len(it.Data) == 10 {
+			if dia, err := strconv.Atoi(it.Data[8:]); err == nil {
+				d.dias[dia]++
+			}
+		}
 		if _, ja := d.valores[comp]; !ja {
 			d.meses = append(d.meses, comp)
 			d.valores[comp] = it.Valor
@@ -109,6 +115,18 @@ func (d *descricao) variavel() bool {
 		}
 	}
 	return false
+}
+
+// diaPlanilha é o dia mais frequente nas datas "(dd/mm)" da descrição (0 se nenhuma tem data).
+// Empate: o menor dia.
+func (d *descricao) diaPlanilha() int {
+	melhor, n := 0, 0
+	for dia, c := range d.dias {
+		if c > n || (c == n && dia < melhor) {
+			melhor, n = dia, c
+		}
+	}
+	return melhor
 }
 
 func (d *descricao) ultimoValor() int64 { return d.valores[d.meses[len(d.meses)-1]] }

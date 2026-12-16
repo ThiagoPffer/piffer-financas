@@ -534,3 +534,112 @@ func TestLerFaturaSemFormula(t *testing.T) {
 		t.Fatalf("valor diferente: %+v", p.Meses[0])
 	}
 }
+
+// FIN-0017: dia da recorrência escolhido na revisão e descarte em lote (reimportação com as escolhas revistas).
+func TestRevisarRecorrencias(t *testing.T) {
+	ctx := context.Background()
+	s := novoStore(t)
+	arq := arquivoPadrao(t)
+	a, err := s.Analisar(ctx, arq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := EscolhasPadrao(a)
+	r, err := s.Importar(ctx, arq, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.RecorrenciasCriadas) != 3 {
+		t.Fatalf("criadas: %+v", r.RecorrenciasCriadas)
+	}
+	var diaSalario int
+	s.DB.QueryRow(`SELECT v.dia FROM recorrencia_versao v WHERE v.descricao = 'Salário'`).Scan(&diaSalario)
+	if diaSalario != DiaRecorrencia {
+		t.Fatalf("dia padrão = %d", diaSalario)
+	}
+	// Revisão: salário no dia 5, Celesc descartada.
+	for i := range e.Descricoes {
+		switch e.Descricoes[i].Chave {
+		case "movimentacao:salario":
+			e.Descricoes[i].Dia = 5
+		case "movimentacao:celesc":
+			e.Descricoes[i].Tipo = "avulso"
+		}
+	}
+	e.Substituir = true
+	r, err = s.Importar(ctx, arq, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.RecorrenciasCriadas) != 2 || len(r.Divergencias) != 0 {
+		t.Fatalf("depois da revisão: %+v %+v", r.RecorrenciasCriadas, r.Divergencias)
+	}
+	var n int
+	s.DB.QueryRow(`SELECT COUNT(*) FROM recorrencia`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("recorrências no banco = %d", n)
+	}
+	var datas []string
+	rows, _ := s.DB.Query(`SELECT data FROM lancamento WHERE descricao = 'Salário' ORDER BY data`)
+	for rows.Next() {
+		var d string
+		rows.Scan(&d)
+		datas = append(datas, d)
+	}
+	rows.Close()
+	if len(datas) < 4 || datas[0] != "2026-11-05" || datas[len(datas)-1][8:] != "05" {
+		t.Fatalf("datas do salário: %v", datas)
+	}
+	s.DB.QueryRow(`SELECT COUNT(*) FROM lancamento WHERE descricao = 'Celesc' AND recorrencia_id IS NOT NULL`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("Celesc ainda ligada a recorrência: %d", n)
+	}
+	// Dia inválido.
+	e.Descricoes[0].Dia = 40
+	for i := range e.Descricoes {
+		if e.Descricoes[i].Chave == "movimentacao:salario" {
+			e.Descricoes[i].Dia = 40
+		}
+	}
+	if _, err := s.Importar(ctx, arq, e); err == nil || !strings.Contains(err.Error(), "dia inválido") {
+		t.Fatalf("dia 40: %v", err)
+	}
+}
+
+// Dia da recorrência vindo da planilha: "(dd/mm) Descrição".
+func TestDiaRecorrenciaDaPlanilha(t *testing.T) {
+	ctx := context.Background()
+	s := novoStore(t)
+	arq := planilhaTeste(t, map[string][]mesPlanilha{
+		"Fluxo 2026": {
+			{nome: "Outubro", mov: [][2]any{{"(10/10) Aluguel", -900}}},
+			{nome: "Novembro", mov: [][2]any{{"(10/11) Aluguel", -900}}},
+			{nome: "Dezembro", mov: [][2]any{{"Aluguel", -900}}},
+		},
+	})
+	a, err := s.Analisar(ctx, arq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prop PropDescricao
+	for _, d := range a.Descricoes {
+		if d.Chave == "movimentacao:aluguel" {
+			prop = d
+		}
+	}
+	if prop.Tipo != "recorrencia" || prop.Dia != 10 || !prop.DiaPlanilha {
+		t.Fatalf("proposta: %+v", prop)
+	}
+	r, err := s.Importar(ctx, arq, EscolhasPadrao(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.RecorrenciasCriadas) != 1 || r.RecorrenciasCriadas[0].Dia != 10 {
+		t.Fatalf("criadas: %+v", r.RecorrenciasCriadas)
+	}
+	var data string
+	s.DB.QueryRow(`SELECT data FROM lancamento WHERE competencia = '2026-12' AND descricao = 'Aluguel'`).Scan(&data)
+	if data != "2026-12-10" {
+		t.Fatalf("dezembro sem data na planilha: %q", data)
+	}
+}
