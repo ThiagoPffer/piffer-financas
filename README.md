@@ -76,14 +76,15 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 
 ### Backup e certificados
 
-- `GET /api/backup`: último backup e cópias guardadas; `POST /api/backup` roda agora; `GET /api/backup/arquivo[?nome=]` baixa uma cópia (padrão: a mais recente).
+- `GET /api/backup`: último backup, cópias guardadas e `externo` (última verificação da cópia fora da VPS, lida de `offsite-status.json`; `atrasado` se não há cópia conferida há 36 h); `POST /api/backup` roda agora; `GET /api/backup/arquivo[?nome=]` baixa uma cópia (padrão: a mais recente).
 - `GET /api/dispositivos`: certificados emitidos com situação (`ativo`, `revogado`, `expirado`), último acesso (gravado no máximo a cada 5 min) e `atual` (o certificado da requisição). `POST /api/dispositivos/{id}/revogar` revoga outro dispositivo e regera a CRL (o próprio não pode: 409).
 - `api pki init|emitir|listar|revogar|crl`: CA dos dispositivos, `.p12` por dispositivo e CRL para o nginx. A API também recusa seriais revogados (cabeçalho `X-Client-Serial` do nginx).
 
 ### Docker e deploy
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build        # imagem local
+deploy/atualizar.sh                 # na VPS: imagem publicada pelo CI no GHCR
 ```
 
 A porta só é publicada em `127.0.0.1:8081`; o acesso externo passa pelo nginx com mTLS. Passo a passo da VPS (nginx, certificados, backup off-site, restauração): [deploy/README.md](deploy/README.md).

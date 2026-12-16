@@ -12,7 +12,8 @@
   let { me, onsair }: { me: Me | null; onsair: () => void } = $props()
 
   let status = $state<Status | null>(null)
-  interface Backup { ativo: boolean; ultimo: { inicio: string; ok: boolean; bytes: number; erro?: string } | null; arquivos: string[] }
+  interface Externo { quando: string; ok: boolean; arquivo?: string; destino?: string; erro?: string; ultimo_ok?: string; atrasado: boolean }
+  interface Backup { ativo: boolean; ultimo: { inicio: string; ok: boolean; bytes: number; erro?: string } | null; arquivos: string[]; externo: Externo | null }
   let backup = $state<Backup | null>(null)
   let msgBackup = $state<{ ok: boolean; texto: string } | null>(null)
   let carregando = $state(true)
@@ -77,6 +78,20 @@
     if (!backup.ativo) return 'desativado no servidor'
     if (!backup.ultimo) return 'ainda não rodou'
     return `${fmtDataHora(backup.ultimo.inicio)} · ${backup.ultimo.ok ? 'ok' : 'falhou'}`
+  })
+
+  const situacaoExterno = $derived.by(() => {
+    const e = backup?.externo
+    if (!e) return 'não configurado'
+    if (e.ok && !e.atrasado) return `${fmtDataHora(e.quando)} · conferido`
+    if (e.ok) return `${fmtDataHora(e.quando)} · atrasado`
+    return `${fmtDataHora(e.quando)} · falhou`
+  })
+  const alertaExterno = $derived.by(() => {
+    const e = backup?.externo
+    if (!e || (e.ok && !e.atrasado)) return ''
+    const ult = e.ultimo_ok ? `Última cópia conferida: ${fmtDataHora(e.ultimo_ok)}.` : 'Nenhuma cópia externa conferida ainda.'
+    return `${e.erro ? e.erro + '. ' : ''}${e.atrasado ? 'Sem cópia externa há mais de 36 h. ' : ''}${ult}`
   })
 
   async function carregar() {
@@ -234,6 +249,10 @@
       {#if me}
         <div class="kv"><span>Último backup</span><strong class:off={backup?.ultimo && !backup.ultimo.ok}>{situacaoBackup}</strong></div>
         {#if backup?.ultimo && !backup.ultimo.ok && backup.ultimo.erro}<div class="erro">{backup.ultimo.erro}</div>{/if}
+        {#if backup?.ativo}
+          <div class="kv"><span>Cópia externa</span><strong class:off={backup.externo && (!backup.externo.ok || backup.externo.atrasado)} title={backup.externo?.destino}>{situacaoExterno}</strong></div>
+          {#if alertaExterno}<div class="erro" role="status">{alertaExterno}</div>{/if}
+        {/if}
       {/if}
       <div class="acoes"><button class="btn" onclick={() => (editandoServidor = true)}>Alterar</button><button class="btn" onclick={carregar}>Testar conexão</button>{#if me && backup?.arquivos.length}<button class="btn" onclick={baixarBackup}>Baixar cópia do banco</button>{/if}</div>
     {/if}
