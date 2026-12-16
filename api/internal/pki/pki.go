@@ -171,7 +171,12 @@ type Dispositivo struct {
 	EmitidoEm  string  `json:"emitido_em"`
 	ExpiraEm   string  `json:"expira_em"`
 	RevogadoEm *string `json:"revogado_em"`
+	// UltimoAcesso: última requisição com este certificado (gravada no máximo a cada IntervaloAcesso).
+	UltimoAcesso *string `json:"ultimo_acesso"`
 }
+
+// IntervaloAcesso evita uma escrita no banco a cada requisição.
+const IntervaloAcesso = 5 * time.Minute
 
 // Emitir cria o certificado de cliente do dispositivo e o .p12 com senha aleatória.
 func (p *PKI) Emitir(ctx context.Context, nome string, dias int) (Emitido, error) {
@@ -241,7 +246,7 @@ func (p *PKI) Emitir(ctx context.Context, nome string, dias int) (Emitido, error
 
 // Listar devolve todos os dispositivos, do mais recente ao mais antigo.
 func (p *PKI) Listar(ctx context.Context) ([]Dispositivo, error) {
-	rows, err := p.DB.QueryContext(ctx, `SELECT id, nome, serial, impressao, emitido_em, expira_em, revogado_em FROM dispositivo ORDER BY id DESC`)
+	rows, err := p.DB.QueryContext(ctx, `SELECT id, nome, serial, impressao, emitido_em, expira_em, revogado_em, ultimo_acesso FROM dispositivo ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -249,12 +254,25 @@ func (p *PKI) Listar(ctx context.Context) ([]Dispositivo, error) {
 	out := []Dispositivo{}
 	for rows.Next() {
 		var d Dispositivo
-		if err := rows.Scan(&d.ID, &d.Nome, &d.Serial, &d.Impressao, &d.EmitidoEm, &d.ExpiraEm, &d.RevogadoEm); err != nil {
+		if err := rows.Scan(&d.ID, &d.Nome, &d.Serial, &d.Impressao, &d.EmitidoEm, &d.ExpiraEm, &d.RevogadoEm, &d.UltimoAcesso); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// RevogarID revoga um certificado pelo id e regera a CRL.
+func (p *PKI) RevogarID(ctx context.Context, id int64) error {
+	res, err := p.DB.ExecContext(ctx, `UPDATE dispositivo SET revogado_em = ? WHERE id = ? AND revogado_em IS NULL`,
+		p.Now().UTC().Format(time.RFC3339), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNaoEncontrado
+	}
+	return p.GerarCRL(ctx)
 }
 
 // Revogar marca os certificados ativos do dispositivo (por nome ou serial) e regera a CRL.
@@ -318,6 +336,19 @@ func (p *PKI) GerarCRL(ctx context.Context) error {
 func Revogado(ctx context.Context, db *sql.DB, serial string) (bool, error) {
 	var n int
 	err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM dispositivo WHERE serial = ? COLLATE NOCASE AND revogado_em IS NOT NULL`,
-		strings.TrimLeft(serial, "0")).Scan(&n)
+		NormalizarSerial(serial)).Scan(&n)
 	return n > 0, err
+}
+
+// NormalizarSerial deixa o serial do nginx no formato gravado (hexadecimal maiúsculo sem zeros à esquerda).
+func NormalizarSerial(serial string) string {
+	return strings.ToUpper(strings.TrimLeft(strings.TrimSpace(serial), "0"))
+}
+
+// RegistrarAcesso grava o último acesso do certificado, no máximo a cada IntervaloAcesso.
+func RegistrarAcesso(ctx context.Context, db *sql.DB, serial string, agora time.Time) error {
+	a := agora.UTC()
+	_, err := db.ExecContext(ctx, `UPDATE dispositivo SET ultimo_acesso = ? WHERE serial = ? COLLATE NOCASE AND (ultimo_acesso IS NULL OR ultimo_acesso < ?)`,
+		a.Format(time.RFC3339), NormalizarSerial(serial), a.Add(-IntervaloAcesso).Format(time.RFC3339))
+	return err
 }

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -94,6 +95,35 @@ func TestMTLSEBackup(t *testing.T) {
 	}
 	if res := req("GET", "/api/backup/arquivo?nome=../t.db", tok, e.Serial, true); res.StatusCode != 404 {
 		t.Fatalf("nome fora da lista: %d", res.StatusCode)
+	}
+
+	// Lista de dispositivos: último acesso registrado e o atual marcado.
+	outro, _ := p.Emitir(ctx, "celular", 30)
+	s.PKI = p
+	lista := func() []DispositivoView {
+		res := req("GET", "/api/dispositivos", tok, "0"+e.Serial, true) // nginx pode mandar zero à esquerda
+		var ds []DispositivoView
+		json.NewDecoder(res.Body).Decode(&ds)
+		return ds
+	}
+	ds := lista()
+	if len(ds) != 2 || ds[0].Nome != "celular" || ds[0].Atual || ds[0].UltimoAcesso != nil || !ds[1].Atual || ds[1].UltimoAcesso == nil || ds[1].Situacao != "ativo" {
+		t.Fatalf("dispositivos: %+v", ds)
+	}
+	if res := req("POST", fmt.Sprintf("/api/dispositivos/%d/revogar", ds[1].ID), tok, e.Serial, true); res.StatusCode != 409 {
+		t.Fatalf("revogar o próprio: %d", res.StatusCode)
+	}
+	if res := req("POST", fmt.Sprintf("/api/dispositivos/%d/revogar", outro.ID), tok, e.Serial, true); res.StatusCode != 204 {
+		t.Fatalf("revogar outro: %d", res.StatusCode)
+	}
+	if res := req("POST", fmt.Sprintf("/api/dispositivos/%d/revogar", outro.ID), tok, e.Serial, true); res.StatusCode != 409 {
+		t.Fatalf("revogar de novo: %d", res.StatusCode)
+	}
+	if ds = lista(); ds[0].Situacao != "revogado" {
+		t.Fatalf("depois de revogar: %+v", ds[0])
+	}
+	if res := req("GET", "/api/auth/me", tok, outro.Serial, true); res.StatusCode != 403 {
+		t.Fatalf("revogado pelo cliente: %d", res.StatusCode)
 	}
 
 	// Revogado: barrado mesmo com o nginx dizendo SUCCESS (CRL ainda não recarregada).

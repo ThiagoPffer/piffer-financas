@@ -15,6 +15,7 @@
   import Recorrencias from './telas/Recorrencias.svelte'
   import Importacao from './telas/Importacao.svelte'
   import type { Lancamento } from './lib/fluxo'
+  import { avisoCertificado, type AvisoCertificado } from './lib/dispositivos'
 
   type Fase = 'carregando' | 'login' | 'config-sem-login' | 'app'
 
@@ -22,6 +23,7 @@
   let me = $state<Me | null>(null)
   let tela = $state<Tela>('painel')
   let aviso = $state('')
+  let avisoCert = $state<AvisoCertificado | null>(null)
   let registrando = $state(false)
   // Incrementado quando dados mudam fora da tela aberta (ex.: modal de saldos).
   let recarregar = $state(0)
@@ -43,6 +45,7 @@
   async function iniciar() {
     try {
       const st = await api.status()
+      avisoCert = avisoCertificado(st.certificado?.not_after)
       if (telaValida(st.ultima_tela)) tela = st.ultima_tela
       if (st.token_salvo && st.servidor.ok) {
         const m = await api.retomar()
@@ -102,6 +105,12 @@
   <div class="casca">
     <Menu ativa={tela} login={me.login} onabrir={abrir} onsair={sair} />
     <main class="conteudo">
+      {#if avisoCert && tela !== 'config'}
+        <div class="aviso-cert" class:vencido={avisoCert.vencido} role="status">
+          <span>{avisoCert.texto}</span>
+          <button class="btn link" onclick={() => abrir('config')}>Abrir Configurações</button>
+        </div>
+      {/if}
       {#if tela === 'config'}
         <Configuracoes {me} onsair={sair} />
       {:else if tela === 'painel'}
@@ -135,6 +144,8 @@
   .casca { display: flex; height: 100%; overflow: hidden; }
   .conteudo { flex: 1; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px; overflow: auto; }
   .conteudo > :global(*) { flex-shrink: 0; }
+  .aviso-cert { display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--alerta); background: var(--aviso-fundo); padding: 10px 14px; border-radius: 2px; }
+  .aviso-cert.vencido { color: var(--erro); }
   .solo { max-width: 1100px; margin: 0 auto; width: 100%; }
   .solo > :global(.btn.link) { align-self: flex-start; }
 </style>

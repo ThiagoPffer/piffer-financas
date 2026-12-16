@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/ThiagoPffer/piffer-financas/api/internal/backup"
 	"github.com/ThiagoPffer/piffer-financas/api/internal/pki"
@@ -40,9 +42,85 @@ func (s *Server) dispositivo(next http.Handler) http.Handler {
 				WriteError(w, http.StatusForbidden, "certificado", "certificado de dispositivo revogado")
 				return
 			}
+			if err := pki.RegistrarAcesso(r.Context(), s.DB, serial, time.Now()); err != nil {
+				s.Log.Warn("registrar acesso do dispositivo", "err", err)
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// DispositivoView é um certificado como o cliente mostra em Configurações.
+type DispositivoView struct {
+	pki.Dispositivo
+	// Situacao: ativo, revogado ou expirado.
+	Situacao string `json:"situacao"`
+	// Atual: é o certificado usado nesta requisição.
+	Atual bool `json:"atual"`
+}
+
+func (s *Server) rotasDispositivos(mux *http.ServeMux) {
+	h := func(pattern string, fn http.HandlerFunc) { mux.Handle(pattern, s.requireAuth(fn)) }
+	h("GET /api/dispositivos", s.listarDispositivos)
+	h("POST /api/dispositivos/{id}/revogar", s.revogarDispositivo)
+}
+
+func (s *Server) listarDispositivos(w http.ResponseWriter, r *http.Request) {
+	if s.PKI == nil {
+		WriteJSON(w, http.StatusOK, []DispositivoView{})
+		return
+	}
+	ds, err := s.PKI.Listar(r.Context())
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	atual := pki.NormalizarSerial(r.Header.Get(hdrSerial))
+	agora := time.Now().UTC().Format(time.RFC3339)
+	out := make([]DispositivoView, 0, len(ds))
+	for _, d := range ds {
+		v := DispositivoView{Dispositivo: d, Situacao: "ativo", Atual: atual != "" && pki.NormalizarSerial(d.Serial) == atual}
+		switch {
+		case d.RevogadoEm != nil:
+			v.Situacao = "revogado"
+		case d.ExpiraEm < agora:
+			v.Situacao = "expirado"
+		}
+		out = append(out, v)
+	}
+	WriteJSON(w, http.StatusOK, out)
+}
+
+// revogarDispositivo revoga outro dispositivo (ex.: notebook perdido). A API recusa o
+// certificado na hora; o nginx passa a recusar no handshake depois de recarregar a CRL.
+func (s *Server) revogarDispositivo(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid_id", "id inválido")
+		return
+	}
+	if s.PKI == nil {
+		WriteError(w, http.StatusConflict, "pki_desativada", "certificados não configurados no servidor")
+		return
+	}
+	var serial string
+	if err := s.DB.QueryRowContext(r.Context(), `SELECT serial FROM dispositivo WHERE id = ?`, id).Scan(&serial); err != nil {
+		WriteError(w, http.StatusNotFound, "not_found", "dispositivo não encontrado")
+		return
+	}
+	if atual := pki.NormalizarSerial(r.Header.Get(hdrSerial)); atual != "" && atual == pki.NormalizarSerial(serial) {
+		WriteError(w, http.StatusConflict, "dispositivo_atual", "não é possível revogar o certificado deste dispositivo por aqui; use outro dispositivo ou a VPS")
+		return
+	}
+	if err := s.PKI.RevogarID(r.Context(), id); err != nil {
+		if errors.Is(err, pki.ErrNaoEncontrado) {
+			WriteError(w, http.StatusConflict, "ja_revogado", "o certificado já estava revogado")
+			return
+		}
+		s.internal(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) rotasBackup(mux *http.ServeMux) {

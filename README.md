@@ -77,6 +77,7 @@ Totais como na planilha: líquido = corrente + investimento em BRL; não-líquid
 ### Backup e certificados
 
 - `GET /api/backup`: último backup e cópias guardadas; `POST /api/backup` roda agora; `GET /api/backup/arquivo[?nome=]` baixa uma cópia (padrão: a mais recente).
+- `GET /api/dispositivos`: certificados emitidos com situação (`ativo`, `revogado`, `expirado`), último acesso (gravado no máximo a cada 5 min) e `atual` (o certificado da requisição). `POST /api/dispositivos/{id}/revogar` revoga outro dispositivo e regera a CRL (o próprio não pode: 409).
 - `api pki init|emitir|listar|revogar|crl`: CA dos dispositivos, `.p12` por dispositivo e CRL para o nginx. A API também recusa seriais revogados (cabeçalho `X-Client-Serial` do nginx).
 
 ### Docker e deploy
