@@ -42,6 +42,10 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 - Dia do lançamento recorrente vindo da planilha (hoje usa o dia padrão).
 - Revisar sugestões de recorrência após a importação (aceitar/descartar em lote).
 
+### FIN-0018 — Requisições repetidas no histórico da conta
+- Corrigir o laço reativo que fazia a tela de histórico chamar a API sem parar.
+- implementada (FIN-0018)
+
 ## Melhorias futuras
 
 ### Aplicativo móvel

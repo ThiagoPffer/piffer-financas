@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Grafico from '../componentes/Grafico.svelte'
   import { api, erroApi } from '../lib/api'
   import { nomeTipo, type Conta, type Registro, type TipoConta } from '../lib/contas'
@@ -57,9 +58,14 @@
     total = s.total
   }
 
+  // Recarrega só quando a conta ou o sinal de recarga mudam. carregar() lê
+  // `registros.length` antes do primeiro await; sem untrack o efeito passava a
+  // depender de `registros`, que ele mesmo reatribui, e entrava em loop de
+  // requisições.
   $effect(() => {
+    contaId
     recarregar
-    carregar()
+    untrack(carregar)
   })
 
   const moeda = $derived(conta?.moeda ?? 'BRL')
