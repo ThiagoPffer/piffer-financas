@@ -38,6 +38,7 @@ Objetivo da v0.2: colocar a v0.1 em uso real e fechar as lacunas encontradas nel
 ### FIN-0016 — Deploy automatizado
 - Publicar a imagem pelo CI (GHCR) e atualizar a VPS com um comando.
 - Verificação da cópia externa do backup (rclone) com alerta em caso de falha.
+- implementada (FIN-0016)
 
 ### FIN-0017 — Ajustes de importação e recorrências
 - Dia do lançamento recorrente vindo da planilha (hoje usa o dia padrão).

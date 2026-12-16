@@ -2,6 +2,9 @@
 # nginx global, que valida o certificado do dispositivo (mTLS). Ver deploy/README.md.
 services:
   api:
+    # Imagem publicada pelo CI (workflow "imagem"). FIN_TAG escolhe a versão: latest, sha-abc1234 ou v0.2.
+    # "docker compose up -d --build" continua gerando a imagem localmente a partir de ./api.
+    image: ghcr.io/thiagopffer/piffer-financas-api:${FIN_TAG:-latest}
     build:
       context: ./api
       args:

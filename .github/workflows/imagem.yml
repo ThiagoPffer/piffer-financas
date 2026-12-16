@@ -1,0 +1,50 @@
+name: imagem
+# Publica a imagem da API no GHCR a cada push na master e a cada tag vX.Y.
+# A VPS atualiza com deploy/atualizar.sh (docker compose pull + up).
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+    paths: ["api/**", ".github/workflows/imagem.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: imagem-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe precisa das tags
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+      - name: Testes
+        working-directory: api
+        run: go vet ./... && go test ./...
+      - id: versao
+        run: echo "valor=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/thiagopffer/piffer-financas-api
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+            type=semver,pattern=v{{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: api
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.versao.outputs.valor }}

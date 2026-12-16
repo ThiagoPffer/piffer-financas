@@ -131,7 +131,7 @@ func (s *Server) rotasBackup(mux *http.ServeMux) {
 }
 
 func (s *Server) statusBackup(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"ativo": false, "ultimo": nil, "arquivos": []string{}}
+	out := map[string]any{"ativo": false, "ultimo": nil, "arquivos": []string{}, "externo": nil}
 	if s.Backup == nil || s.Backup.Dir == "" {
 		WriteJSON(w, http.StatusOK, out)
 		return
@@ -149,6 +149,12 @@ func (s *Server) statusBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out["arquivos"] = fs
+	ext, err := s.Backup.UltimoExterno()
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out["externo"] = ext
 	WriteJSON(w, http.StatusOK, out)
 }
 

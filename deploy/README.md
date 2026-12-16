@@ -10,7 +10,7 @@ cd /srv/piffer-financas
 sudo mkdir -p pki backup
 sudo chown 65532:65532 pki backup        # usuário nonroot do container
 sudo chmod 755 pki                       # o nginx lê ca.crt e crl.pem daqui
-VERSION=$(git describe --tags --always) sudo -E docker compose up -d --build
+sudo docker compose pull api && sudo docker compose up -d   # imagem do GHCR (ver "Atualizar")
 sudo docker compose exec api api set-password -login thiago   # pede a senha (mín. 10 caracteres)
 sudo docker compose exec api api pki init                     # cria a CA dos dispositivos
 ```
@@ -45,6 +45,8 @@ O `.p12` fica em `/srv/piffer-financas/pki/emitidos/`. Leve-o ao dispositivo (pe
   ```
   30 3 * * * FIN_RCLONE_DESTINO=gdrive:piffer-financas/backup /srv/piffer-financas/deploy/backup-offsite.sh >> /var/log/financas-backup.log 2>&1
   ```
+- O script confere a cópia no destino (`rclone check` do backup mais recente) e grava o resultado em `backup/offsite-status.json`. O cliente mostra em **Configurações > Servidor > Cópia externa** e destaca em vermelho se falhou ou se não há cópia conferida há mais de 36 h.
+- Alerta fora do app (opcional): `FIN_ALERTA_URL` no cron recebe um POST com a mensagem de erro em cada falha. Ex. com o app ntfy no celular: `FIN_ALERTA_URL=https://ntfy.sh/<tópico-difícil-de-adivinhar>`.
 - No cliente, **Configurações > Servidor** mostra o último backup e tem **Baixar cópia do banco** (salva no PC).
 - Restaurar: pare a API, copie o arquivo do backup para o volume como `financas.db` e suba de novo:
   ```bash
@@ -75,12 +77,17 @@ A cada mudança na planilha, os lançamentos, compras e recorrências **importad
 
 ## 6. Atualizar
 
+O CI (workflow `imagem`) publica `ghcr.io/thiagopffer/piffer-financas-api` a cada push na master (`latest` e `sha-xxxxxxx`) e a cada tag (`v0.2`). Na VPS:
+
 ```bash
-cd /srv/piffer-financas && sudo git pull
-VERSION=$(git describe --tags --always) sudo -E docker compose up -d --build
+sudo /srv/piffer-financas/deploy/atualizar.sh                # última da master
+sudo FIN_TAG=v0.2 /srv/piffer-financas/deploy/atualizar.sh   # versão fixa, ou voltar para uma anterior
 ```
 
-As migrations rodam sozinhas ao iniciar.
+O script faz `git pull`, `docker compose pull`, sobe o container e espera o `/api/health` responder, mostrando a versão antes e depois. As migrations rodam sozinhas ao iniciar.
+
+- O pacote no GHCR nasce **privado**. Ou deixe-o público (GitHub > Packages > piffer-financas-api > Package settings > Change visibility), ou faça uma vez na VPS `docker login ghcr.io -u ThiagoPffer` com um token de acesso pessoal só com `read:packages`.
+- Sem o GHCR (ou para testar uma branch): `VERSION=$(git describe --tags --always) sudo -E docker compose up -d --build` continua gerando a imagem na própria VPS.
 
 ## Variáveis
 
@@ -94,3 +101,6 @@ As migrations rodam sozinhas ao iniciar.
 | `FIN_GOOGLE_CREDENCIAIS` | vazio | JSON da conta de serviço do Google; vazio desativa a sincronização. |
 | `FIN_SHEETS_INTERVALO` | `15m` | De quanto em quanto tempo verificar a planilha (mínimo `1m`). |
 | `FIN_PORTA` (compose) | `8081` | Porta em 127.0.0.1 usada pelo nginx. |
+| `FIN_TAG` (compose) | `latest` | Tag da imagem do GHCR (`latest`, `sha-xxxxxxx`, `v0.2`). |
+| `FIN_RCLONE_DESTINO` (cron) | — | Remoto do rclone para a cópia externa. |
+| `FIN_ALERTA_URL` (cron) | vazio | URL que recebe POST quando a cópia externa falha. |
