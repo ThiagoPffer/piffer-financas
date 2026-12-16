@@ -30,6 +30,7 @@ import (
 var subcomandos = map[string]func([]string) error{
 	"set-password": setPassword,
 	"pki":          func(args []string) error { return cmdPKI(args, os.Stdout) },
+	"conferir":     conferir,
 }
 
 func main() {

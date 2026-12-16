@@ -68,15 +68,19 @@ type Mes struct {
 	Movimentacao []Item // sem as linhas de fatura
 	Faturas      []Fatura
 	Total        *int64 // TOTAL da planilha, para conferência
+	// ForaDoTotal soma as linhas totalizadoras ignoradas acima do TOTAL (ex.: "Acumulado"
+	// do ano anterior em janeiro): a planilha as soma no TOTAL, o sistema não.
+	ForaDoTotal int64
 }
 
 var (
-	reAbaFluxo = regexp.MustCompile(`^(?i)fluxo\s+(\d{4})$`)
-	reDataDesc = regexp.MustCompile(`^\((\d{1,2})/(\d{1,2})\)\s*(.+)$`)
-	reRef      = regexp.MustCompile(`^=?\$?([A-Z]{1,3})\$?(\d+)$`)
-	reCelula   = regexp.MustCompile(`\$?[A-Z]{1,3}\$?\d+`)
-	reHist     = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})/(\d{4})\s*:\s*(?:R\$|US\$|\$)?\s*(-?[\d.]*\d(?:,\d+)?)$`)
-	meses      = map[string]int{"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
+	reAbaFluxo  = regexp.MustCompile(`^(?i)fluxo\s+(\d{4})$`)
+	reDataDesc  = regexp.MustCompile(`^\((\d{1,2})/(\d{1,2})\)\s*(.+)$`)
+	reRef       = regexp.MustCompile(`^=?\$?([A-Z]{1,3})\$?(\d+)$`)
+	reCelula    = regexp.MustCompile(`\$?[A-Z]{1,3}\$?\d+`)
+	reIntervalo = regexp.MustCompile(`\$?([A-Z]{1,3})\$?(\d+)\s*:\s*\$?([A-Z]{1,3})\$?(\d+)`)
+	reHist      = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})/(\d{4})\s*:\s*(?:R\$|US\$|\$)?\s*(-?[\d.]*\d(?:,\d+)?)$`)
+	meses       = map[string]int{"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
 		"julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
 )
 
@@ -254,6 +258,8 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 		ref  int // linha referenciada pela fórmula (0 se não for referência simples)
 	}
 	var movs []pendente
+	// Linhas totalizadoras ignoradas no bloco de movimentações (linha 1-based → valor).
+	foraTotal := map[int]int64{}
 	for r := 1; r < len(rows); r++ {
 		rotulo := cel(rows, r, c)
 		k := chave(rotulo)
@@ -297,6 +303,9 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 				if v, ok := centavos(raw); ok {
 					m.Total = &v
 				}
+				if fo, err := f.GetCellFormula(aba, fmt.Sprintf("%s%d", colValor, r+1)); err == nil {
+					m.ForaDoTotal = somaNoIntervalo(fo, colValor, foraTotal)
+				}
 				// Depois do TOTAL vêm só totalizadores (acumulado, saldo, diferença...).
 				estado = posTotal
 				continue
@@ -304,6 +313,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 			if totalizador(k) {
 				if v, ok := centavos(raw); ok && v != 0 {
 					p.ignorar(rotulo)
+					foraTotal[r+1] = v
 				}
 				continue
 			}
@@ -318,6 +328,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 					ref, _ = strconv.Atoi(x[2])
 				} else if formulaTotalizadora(fo) {
 					p.ignorar(rotulo)
+					foraTotal[r+1] = it.Valor
 					continue
 				}
 			}
@@ -360,6 +371,7 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 		}
 		m.Movimentacao = append(m.Movimentacao, x.item)
 	}
+	vincularFaturasPorNome(&m)
 	for _, fa := range m.Faturas {
 		var soma int64
 		for _, it := range fa.Itens {
@@ -374,7 +386,49 @@ func (p *Planilha) lerMes(f *excelize.File, aba string, rows [][]string, c, ano,
 				m.Competencia, fa.Cartao))
 		}
 	}
+	if m.ForaDoTotal != 0 {
+		p.Avisos = append(p.Avisos, fmt.Sprintf("%s: o TOTAL da planilha inclui %s de linhas totalizadoras (ex.: Acumulado do ano anterior); a conferência desconta esse valor",
+			m.Competencia, fmtCent(m.ForaDoTotal)))
+	}
 	return m, nil
+}
+
+// somaNoIntervalo soma os valores das linhas que a fórmula do TOTAL inclui
+// (intervalos SUM(B2:B34) da coluna de valor).
+func somaNoIntervalo(fo, col string, linhas map[int]int64) int64 {
+	var soma int64
+	for l, v := range linhas {
+		for _, x := range reIntervalo.FindAllStringSubmatch(strings.ToUpper(fo), -1) {
+			a, _ := strconv.Atoi(x[2])
+			b, _ := strconv.Atoi(x[4])
+			if x[1] == col && x[3] == col && l >= a && l <= b {
+				soma += v
+				break
+			}
+		}
+	}
+	return soma
+}
+
+// vincularFaturasPorNome liga ao bloco de detalhamento a linha "Fatura X" digitada à mão
+// (sem fórmula apontando para o TOTAL) quando o nome e o valor batem com o bloco.
+// Sem isso, o valor entraria duas vezes: como lançamento e como fatura calculada.
+func vincularFaturasPorNome(m *Mes) {
+	for i := range m.Faturas {
+		fa := &m.Faturas[i]
+		if fa.Linha != "" || len(fa.Itens) == 0 {
+			continue
+		}
+		alvo := chave("fatura " + fa.Cabecalho)
+		for j, it := range m.Movimentacao {
+			if chave(it.Descricao) != alvo || it.Valor != fa.Total {
+				continue
+			}
+			fa.Linha, fa.LinhaValor = it.Descricao, it.Valor
+			m.Movimentacao = append(m.Movimentacao[:j], m.Movimentacao[j+1:]...)
+			break
+		}
+	}
 }
 
 // item monta a linha; ignora valor vazio, não numérico ou zero.

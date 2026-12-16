@@ -27,8 +27,8 @@ type Config struct {
 	// ExigirMTLS recusa requisições sem o certificado validado pelo nginx
 	// (cabeçalho X-Client-Verify: SUCCESS), exceto /api/health.
 	ExigirMTLS bool
-	// GoogleCredenciais é o JSON da conta de serviço do Google (sincronização com o Sheets);
-	// vazio desativa a sincronização.
+	// GoogleCredenciais é o CAMINHO do arquivo JSON da conta de serviço do Google
+	// (sincronização com o Sheets); vazio desativa a sincronização.
 	GoogleCredenciais string
 	// SheetsIntervalo é de quanto em quanto tempo a planilha é verificada.
 	SheetsIntervalo time.Duration

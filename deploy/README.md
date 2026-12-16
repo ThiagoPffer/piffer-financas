@@ -62,16 +62,45 @@ A API lê a planilha "Finanças (cloud)" a cada `FIN_SHEETS_INTERVALO` (padrão 
    sudo mkdir -p /srv/piffer-financas/segredos
    sudo mv ~/conta-servico.json /srv/piffer-financas/segredos/google.json
    sudo chmod 644 /srv/piffer-financas/segredos/google.json   # o container roda como nonroot
+   # o valor é o CAMINHO do arquivo dentro do container (./segredos é montado em /segredos), não o conteúdo do JSON
    echo 'FIN_GOOGLE_CREDENCIAIS=/segredos/google.json' | sudo tee -a /srv/piffer-financas/.env
    VERSION=$(git describe --tags --always) sudo -E docker compose up -d
    ```
-4. No Google Sheets, compartilhe a planilha com o e-mail da conta de serviço (`...@...iam.gserviceaccount.com`) como **Leitor**.
-5. No cliente, faça a primeira importação pelo assistente. As escolhas feitas ali (cartões, contas, o que não importar) passam a valer em cada sincronização.
-6. Em Configurações > Google Sheets, cole o link da planilha, ligue a sincronização e use "Sincronizar agora" para testar.
+4. A **Google Drive API** precisa estar ativa no projeto da conta de serviço (sem ela, o Drive responde 403 `accessNotConfigured`).
+5. No Google Sheets, compartilhe a planilha com o e-mail da conta de serviço (`...@...iam.gserviceaccount.com`) como **Leitor**.
+6. Teste o acesso antes de ligar a sincronização (não grava nada no banco da API):
+   ```bash
+   sudo docker compose exec api api conferir -planilha 'https://docs.google.com/spreadsheets/d/<id>/edit'
+   ```
+   Mostra a conta de serviço, o nome e a versão da planilha, e confere o TOTAL de todos os meses numa importação de teste.
+7. No cliente, faça a primeira importação pelo assistente. As escolhas feitas ali (cartões, contas, o que não importar) passam a valer em cada sincronização.
+8. Em Configurações > Google Sheets, cole o link da planilha, ligue a sincronização e use "Sincronizar agora" para testar.
 
 A cada mudança na planilha, os lançamentos, compras e recorrências **importados** são substituídos. O que foi lançado à mão no sistema não muda, mas uma edição feita no sistema num lançamento importado se perde na sincronização seguinte.
 
-## 6. Atualizar
+## 6. Validação em uso real (FIN-0014)
+
+Roteiro para a primeira subida. Marque cada item ao concluir.
+
+**VPS**
+- [ ] `curl -s http://127.0.0.1:8081/api/health` responde `ok` e a versão esperada.
+- [ ] `curl -sk https://financas.thpiffer.cloud/api/health` **sem** certificado: o nginx recusa (400).
+- [ ] `api pki emitir -nome pc-thiago` gera o `.p12`; copiar para o PC e apagar da VPS.
+- [ ] `client_max_body_size` do nginx comporta 16 MB (importação do `.xlsx`).
+
+**Windows**
+- [ ] Baixar o `.exe` do artefato do CI (workflow `client`) e abrir sem instalar nada além dele.
+- [ ] Configurações > Este dispositivo: importar o `.p12` com a senha; o status do servidor fica verde.
+- [ ] A senha do `.p12` e o token aparecem no Gerenciador de Credenciais (Credenciais do Windows, `piffer-financas`).
+- [ ] Fechar e abrir o app: entra sem pedir o `.p12` de novo ("manter conectado").
+
+**Importação**
+- [ ] Antes de importar no sistema, conferir a planilha: `api conferir -arquivo planilha.xlsx` (ou `-planilha <link>`). O esperado é `divergentes: 0`.
+- [ ] Importar pelo assistente e conferir que o resultado também mostra 0 divergências.
+
+Conferência da planilha real feita em 2026-12-16 (export do Google Sheets): 53 meses de 2023-08 a 2027-12, **0 divergências** depois das correções da FIN-0014. Diferença esperada: o ACUMULADO de 2024 no sistema não soma o "Acumulado" de 2023 que a planilha leva para janeiro (o sistema calcula o acumulado de cada ano).
+
+## 7. Atualizar
 
 ```bash
 cd /srv/piffer-financas && sudo git pull
@@ -89,6 +118,6 @@ As migrations rodam sozinhas ao iniciar.
 | `FIN_BACKUP_HORA` | `03:00` | Horário diário (Brasília). |
 | `FIN_BACKUP_MANTER` | `14` | Quantas cópias guardar. |
 | `FIN_PKI_DIR` | `./pki` (imagem: `/pki`) | CA, CRL e `.p12` emitidos. |
-| `FIN_GOOGLE_CREDENCIAIS` | vazio | JSON da conta de serviço do Google; vazio desativa a sincronização. |
+| `FIN_GOOGLE_CREDENCIAIS` | vazio | **Caminho** do arquivo JSON da conta de serviço do Google, como o container o vê (ex.: `/segredos/google.json`), não o conteúdo do JSON. Vazio desativa a sincronização. |
 | `FIN_SHEETS_INTERVALO` | `15m` | De quanto em quanto tempo verificar a planilha (mínimo `1m`). |
 | `FIN_PORTA` (compose) | `8081` | Porta em 127.0.0.1 usada pelo nginx. |

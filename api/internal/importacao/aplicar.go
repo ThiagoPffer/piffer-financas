@@ -459,8 +459,9 @@ func (s *Store) conferir(ctx context.Context, p *Planilha, r *Resultado) error {
 			continue
 		}
 		r.MesesConferidos++
-		if totais[m.Competencia] != *m.Total {
-			r.Divergencias = append(r.Divergencias, Divergencia{Competencia: m.Competencia, Planilha: *m.Total, Sistema: totais[m.Competencia]})
+		esperado := *m.Total - m.ForaDoTotal
+		if totais[m.Competencia] != esperado {
+			r.Divergencias = append(r.Divergencias, Divergencia{Competencia: m.Competencia, Planilha: esperado, Sistema: totais[m.Competencia]})
 		}
 	}
 	return nil
